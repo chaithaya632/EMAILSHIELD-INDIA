@@ -57,6 +57,7 @@ export default function LiveMailPage() {
 
   const isFetchingRef = useRef(false);
   const isAutoPollingRef = useRef(false);
+  const pollingNowRef = useRef(false);
   const lastRealPollRef = useRef<number>(0);
 
   const sortNewestFirst = (list: EmailSummary[]): EmailSummary[] => {
@@ -80,19 +81,19 @@ export default function LiveMailPage() {
       setTelemetry(feed.telemetry);
       setEmails(sortNewestFirst(feed.emails));
 
-      // Auto-trigger real IMAP poll when stale (>30s since last real poll)
-      // This runs inside the same 2s loop — no duplicate intervals
+      // Auto-trigger real IMAP poll ONLY when mailbox is connected and >30s stale
       const now = Date.now();
       if (
+        feed.telemetry.connected &&
         !isAutoPollingRef.current &&
-        !pollingNow &&
+        !pollingNowRef.current &&
         now - lastRealPollRef.current > 30000
       ) {
         isAutoPollingRef.current = true;
         lastRealPollRef.current = now;
         pollLiveMailNow()
           .catch(() => {
-            // Silent: auto-poll failures do not surface to user
+            // Silent: auto-poll failures do not disrupt UI
           })
           .finally(() => {
             isAutoPollingRef.current = false;
@@ -104,19 +105,20 @@ export default function LiveMailPage() {
       if (isInitial) setLoading(false);
       isFetchingRef.current = false;
     }
-  }, [fetchLimit, pollingNow]);
+  }, [fetchLimit]);
 
   const handlePollNow = async () => {
+    pollingNowRef.current = true;
     setPollingNow(true);
     try {
-      await pollLiveMailNow();
+      const pollRes = await pollLiveMailNow();
       lastRealPollRef.current = Date.now();
       const feed = await fetchLiveMailFeed(fetchLimit);
       setTelemetry(feed.telemetry);
       setEmails(sortNewestFirst(feed.emails));
       setActionFeedback({
         type: "success",
-        message: "Live mail polled successfully. Mailbox telemetry synchronized.",
+        message: pollRes?.message || "Live mail polled successfully. Mailbox telemetry synchronized.",
       });
     } catch (err: any) {
       setActionFeedback({
@@ -124,19 +126,16 @@ export default function LiveMailPage() {
         message: err?.message || "Failed to trigger live mail poll.",
       });
     } finally {
+      pollingNowRef.current = false;
       setPollingNow(false);
     }
   };
 
-  // Single unified 2-second polling loop
-  // - Reads cached DB state every 2s (fast, no IMAP)
-  // - Conditionally triggers real IMAP poll when >30s stale (automatic Gmail detection)
-  // - No duplicate intervals, cleanup on unmount
   useEffect(() => {
     load(true);
     const interval = setInterval(() => {
       load(false);
-    }, 2000);
+    }, 3000);
     return () => clearInterval(interval);
   }, [load]);
 
@@ -145,8 +144,12 @@ export default function LiveMailPage() {
     try {
       const detail = await fetchLiveMailEmail(uid);
       setSelected(detail);
-    } catch {
+    } catch (err: any) {
       setSelected(null);
+      setActionFeedback({
+        type: "error",
+        message: err?.message || `Failed to inspect Live Mail UID ${uid}.`,
+      });
     } finally {
       setDetailLoading(false);
     }
@@ -196,7 +199,7 @@ export default function LiveMailPage() {
             {!isConnected ? (
               <button
                 onClick={() => setConnectModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-accent text-white hover:bg-accent-hover transition-colors shadow-sm"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-accent text-[#06141a] hover:bg-accent-hover transition-colors shadow-sm"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Connect Mailbox</span>
@@ -288,7 +291,7 @@ export default function LiveMailPage() {
 
                 <button
                   onClick={() => setConnectModalOpen(true)}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold text-white bg-accent hover:bg-accent-hover transition-colors shadow-md shadow-accent/20"
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold text-[#06141a] bg-accent hover:bg-accent-hover transition-colors shadow-md shadow-accent/20"
                 >
                   <Plus className="h-4 w-4" />
                   <span>Connect Mailbox</span>
@@ -313,7 +316,7 @@ export default function LiveMailPage() {
                 <div className="pt-2">
                   <button
                     onClick={() => setConnectModalOpen(true)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md text-xs font-semibold text-white bg-accent hover:bg-accent-hover transition-colors shadow-lg shadow-accent/25"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md text-xs font-semibold text-[#06141a] bg-accent hover:bg-accent-hover transition-colors shadow-lg shadow-accent/25"
                   >
                     <Plus className="h-4 w-4" />
                     <span>+ Connect Mailbox</span>

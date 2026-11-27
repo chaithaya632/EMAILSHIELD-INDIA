@@ -101,7 +101,7 @@ export function ConnectMailboxModal({ open, onClose, onSuccess }: ConnectMailbox
               type="submit"
               form="connect-mailbox-form"
               disabled={loading || !email.trim() || !appPassword.trim()}
-              className="flex items-center gap-1.5 text-xs px-4 py-2 rounded-md font-medium text-white bg-accent hover:bg-accent-hover transition-colors disabled:opacity-50 shadow-md shadow-accent/20"
+              className="flex items-center gap-1.5 text-xs px-4 py-2 rounded-md font-semibold text-[#06141a] bg-accent hover:bg-accent-hover transition-colors disabled:opacity-50 shadow-md shadow-accent/20"
             >
               {loading ? (
                 <>

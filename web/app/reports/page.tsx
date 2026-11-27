@@ -21,7 +21,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 
-const REPORT_TYPES = ["PDF", "JSON", "CSV", "BSA"] as const;
+const REPORT_TYPES = ["PDF", "BSA", "NCRP", "JSON", "CSV"] as const;
 
 export default function ReportsPage() {
   const [reports, setReports] = useState<ReportSummary[]>([]);
@@ -51,12 +51,20 @@ export default function ReportsPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${investigationId}-${type}.${type.toLowerCase() === "pdf" ? "html" : type.toLowerCase()}`;
+      const lower = type.toLowerCase();
+      a.download =
+        lower === "ncrp"
+          ? `${investigationId}-NCRP-Draft.txt`
+          : lower === "bsa"
+          ? `${investigationId}-BSA-Sec63.pdf`
+          : lower === "csv"
+          ? `${investigationId}_indicators.csv`
+          : `${investigationId}.${lower}`;
       a.click();
       URL.revokeObjectURL(url);
       show("success", `${type} forensic report exported successfully.`);
-    } catch {
-      show("error", `Failed to export ${type} report.`);
+    } catch (err: any) {
+      show("error", err?.message || `Failed to export ${type} report.`);
     } finally {
       setGenerating(null);
     }

@@ -10,6 +10,7 @@ import { ErrorState } from "@/components/ui/States";
 import { Header } from "@/components/Header";
 import { ConnectMailboxModal } from "@/components/live-mail/ConnectMailboxModal";
 import { ConfirmDialog } from "@/components/ui/Modal";
+import { useToast } from "@/components/ui/Toast";
 import { maskValue } from "@/lib/constants";
 import {
   User,
@@ -34,6 +35,7 @@ export default function SettingsPage() {
   const [connectModalOpen, setConnectModalOpen] = useState(false);
   const [disconnectConfirmOpen, setDisconnectConfirmOpen] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const { show } = useToast();
 
   const load = useCallback(() => {
     setLoading(true);
@@ -62,8 +64,25 @@ export default function SettingsPage() {
             }
           : null
       );
-    } catch {
-      // Revert on failure
+      show("success", `Worker desired state set to ${nextState ? "RUNNING" : "STOPPED"}.`);
+    } catch (err: any) {
+      show("error", err?.message || "Failed to update worker state.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleIntervalChange = async (seconds: number) => {
+    if (!data) return;
+    setSaving(true);
+    try {
+      await updateSettings("live_mail", { poll_interval_seconds: seconds });
+      setData((prev) =>
+        prev ? { ...prev, live_mail: { ...prev.live_mail, fetch_limit: seconds } } : null
+      );
+      show("success", `Polling interval updated to ${seconds}s.`);
+    } catch (err: any) {
+      show("error", err?.message || "Failed to update polling interval.");
     } finally {
       setSaving(false);
     }
@@ -74,9 +93,10 @@ export default function SettingsPage() {
     try {
       await disconnectMailbox();
       setDisconnectConfirmOpen(false);
+      show("success", "Mailbox disconnected.");
       load();
-    } catch {
-      // Revert
+    } catch (err: any) {
+      show("error", err?.message || "Failed to disconnect mailbox.");
     } finally {
       setDisconnecting(false);
     }
@@ -168,7 +188,7 @@ export default function SettingsPage() {
                         <XCircle className="h-4 w-4 text-status-error" />
                         <button
                           onClick={() => setConnectModalOpen(true)}
-                          className="flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-accent text-white hover:bg-accent-hover font-medium shadow-sm"
+                          className="flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-accent text-[#06141a] hover:bg-accent-hover font-semibold shadow-sm"
                         >
                           <Plus className="h-3 w-3" />
                           <span>Connect</span>
@@ -194,6 +214,24 @@ export default function SettingsPage() {
                   >
                     {data.live_mail.worker_enabled ? "RUNNING" : "STOPPED"}
                   </button>
+                </div>
+
+                <div className="flex items-center justify-between p-3 bg-soc-surface border border-soc-border rounded-md">
+                  <div>
+                    <span className="text-sm text-slate-200 block">Poll Interval & Checkpoint</span>
+                    <span className="text-[11px] text-slate-500 font-mono">Last UID #{data.live_mail.last_checkpoint}</span>
+                  </div>
+                  <select
+                    aria-label="Worker poll interval"
+                    value={data.live_mail.fetch_limit}
+                    disabled={saving}
+                    onChange={(e) => handleIntervalChange(Number(e.target.value))}
+                    className="bg-soc-surface-2 border border-soc-border rounded px-2.5 py-1 text-xs font-mono text-slate-200"
+                  >
+                    {[30, 60, 120, 300, 600].map((s) => (
+                      <option key={s} value={s}>{s}s</option>
+                    ))}
+                  </select>
                 </div>
               </div>
             </Card>

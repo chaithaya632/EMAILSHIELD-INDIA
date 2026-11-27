@@ -78,32 +78,44 @@ export default function DiagnosticsPage() {
         },
         {
           label: "Next.js API Gateway Health",
-          value: (
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-status-connected" />
-              <span className="text-xs font-mono text-status-connected uppercase">{data.api_health}</span>
-            </div>
-          ),
+          value: (() => {
+            const h = healthIcons[data.api_health] || healthIcons.degraded;
+            const HIcon = h.icon;
+            return (
+              <div className="flex items-center gap-1.5">
+                <HIcon className={`h-4 w-4 ${h.color}`} />
+                <span className={`text-xs font-mono uppercase ${h.color}`}>{data.api_health}</span>
+              </div>
+            );
+          })(),
           icon: Heart,
         },
         {
           label: "PostgreSQL & RLS Auth Engine",
-          value: (
-            <div className="flex items-center gap-1.5">
-              <Database className="h-4 w-4 text-status-connected" />
-              <span className="text-xs font-mono text-status-connected uppercase">{data.supabase_health}</span>
-            </div>
-          ),
+          value: (() => {
+            const h = healthIcons[data.supabase_health] || healthIcons.degraded;
+            const HIcon = h.icon;
+            return (
+              <div className="flex items-center gap-1.5">
+                <HIcon className={`h-4 w-4 ${h.color}`} />
+                <span className={`text-xs font-mono uppercase ${h.color}`}>{data.supabase_health}</span>
+              </div>
+            );
+          })(),
           icon: Database,
         },
         {
           label: "Caller Session Auth Status",
-          value: (
-            <div className="flex items-center gap-1.5">
-              <Shield className="h-4 w-4 text-status-connected" />
-              <span className="text-xs font-mono text-status-connected uppercase">{data.auth_status}</span>
-            </div>
-          ),
+          value: (() => {
+            const a = authIcons[data.auth_status] || authIcons.unauthenticated;
+            const AIcon = a.icon;
+            return (
+              <div className="flex items-center gap-1.5">
+                <AIcon className={`h-4 w-4 ${a.color}`} />
+                <span className={`text-xs font-mono uppercase ${a.color}`}>{data.auth_status}</span>
+              </div>
+            );
+          })(),
           icon: Shield,
         },
       ]

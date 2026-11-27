@@ -65,7 +65,7 @@ export default function AlertsPage() {
         setConnectForm({});
         load();
       })
-      .catch(() => show("error", `Failed to connect ${connectModal}.`))
+      .catch((err: any) => show("error", err?.message || `Failed to connect ${connectModal}.`))
       .finally(() => setConnecting(false));
   };
 
@@ -77,14 +77,14 @@ export default function AlertsPage() {
         setDisconnectTarget(null);
         load();
       })
-      .catch(() => show("error", "Failed to disconnect channel."));
+      .catch((err: any) => show("error", err?.message || "Failed to disconnect channel."));
   };
 
   const handleTest = (provider: string) => {
     setTesting(provider);
     testAlert(provider)
-      .then(() => show("info", `TEST ONLY simulated notification dispatched to ${provider}.`))
-      .catch(() => show("error", "Failed to send test alert."))
+      .then(() => show("success", `Verified alert channel configuration for ${provider}.`))
+      .catch((err: any) => show("error", err?.message || "Failed to verify alert channel."))
       .finally(() => setTesting(null));
   };
 

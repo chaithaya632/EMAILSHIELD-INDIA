@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/supabase/route";
 import { apiError } from "@/lib/api-response";
+import { sanitizeDownloadFilename } from "@/lib/pdf-generator";
+
+function escapeCsvCell(val: unknown): string {
+  let str = String(val ?? "");
+  // Prevent CSV spreadsheet formula injection (=, +, -, @, tab, CR)
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = "'" + str;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
 
 export async function GET(
   request: NextRequest,
@@ -24,29 +34,56 @@ export async function GET(
       return apiError("NOT_FOUND", "Case not found or unauthorized.", 404);
     }
 
-    // Build CSV formatted indicators
-    const headers = "Case_ID,Subject,Sender,Verdict,Risk_Score,SHA256,Created_At\n";
-    const escapeCsv = (str: any) => `"${String(str || "").replace(/"/g, '""')}"`;
-    const row = [
-      escapeCsv(caseRec.case_number || caseRec.id),
-      escapeCsv(caseRec.subject),
-      escapeCsv(caseRec.sender),
-      escapeCsv(caseRec.threat_verdict || caseRec.verdict || "CLEAN"),
-      escapeCsv(caseRec.risk_score),
-      escapeCsv(caseRec.sha256),
-      escapeCsv(caseRec.created_at),
-    ].join(",");
+    const cNum = caseRec.case_number || caseRec.id;
+    const raw = caseRec.raw_json || {};
+    const headers = "Case_ID,Indicator_Type,Value,Source,Risk_Level,Verdict,Risk_Score,SHA256,Created_At\n";
+    const rows: string[] = [];
 
-    const csvContent = headers + row;
+    // Summary row
+    rows.push(
+      [
+        escapeCsvCell(cNum),
+        escapeCsvCell("CASE_SUMMARY"),
+        escapeCsvCell(caseRec.subject || "No Subject"),
+        escapeCsvCell(caseRec.sender || "Unknown"),
+        escapeCsvCell(caseRec.case_severity || "LOW"),
+        escapeCsvCell(caseRec.threat_verdict || "CLEAN"),
+        escapeCsvCell(caseRec.risk_score),
+        escapeCsvCell(caseRec.sha256),
+        escapeCsvCell(caseRec.created_at),
+      ].join(",")
+    );
+
+    // Extracted IOC rows
+    const indicators = Array.isArray(raw.indicators) ? raw.indicators : [];
+    for (const ind of indicators) {
+      rows.push(
+        [
+          escapeCsvCell(cNum),
+          escapeCsvCell(String(ind.type || "IOC").toUpperCase()),
+          escapeCsvCell(ind.defanged || ind.value),
+          escapeCsvCell(ind.source || "Forensic Engine"),
+          escapeCsvCell(String(ind.risk || "unknown").toUpperCase()),
+          escapeCsvCell(caseRec.threat_verdict || "CLEAN"),
+          escapeCsvCell(caseRec.risk_score),
+          escapeCsvCell(caseRec.sha256),
+          escapeCsvCell(caseRec.created_at),
+        ].join(",")
+      );
+    }
+
+    const csvContent = headers + rows.join("\n");
+    const filename = sanitizeDownloadFilename(cNum, "_indicators.csv");
 
     return new NextResponse(csvContent, {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${caseId}_indicators.csv"`,
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "X-Content-Type-Options": "nosniff",
       },
     });
-  } catch (err: any) {
+  } catch {
     return apiError("INTERNAL_ERROR", "Failed to export CSV report.", 500);
   }
 }

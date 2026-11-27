@@ -5,20 +5,20 @@ import { apiSuccess, apiError } from "@/lib/api-response";
 
 export async function POST(request: NextRequest) {
   try {
+    const cookieStore = cookies();
     const supabase = await createRouteClient(request);
     const { error } = await supabase.auth.signOut();
 
     // Clear session cookies explicitly
-    const cookieStore = cookies();
     cookieStore.delete("sb-access-token");
     cookieStore.delete("sb-refresh-token");
 
-    if (error) {
+    if (error && !error.message?.toLowerCase().includes("session")) {
       return apiError("INTERNAL_ERROR", error.message, 500);
     }
 
     return apiSuccess({ message: "Signed out successfully." });
-  } catch (err: any) {
+  } catch {
     return apiError("INTERNAL_ERROR", "Failed to sign out.", 500);
   }
 }

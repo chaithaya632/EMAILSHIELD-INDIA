@@ -2,9 +2,11 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { fetchInvestigations, fetchInvestigation } from "@/lib/api";
+import Link from "next/link";
+import { fetchInvestigations, fetchInvestigation, generateReport, updateInvestigation } from "@/lib/api";
 import type { CaseSummary, CaseDetail, Severity } from "@/lib/types/soc";
-import { Card, CardHeader } from "@/components/ui/Card";
+import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
 import { SeverityBadge } from "@/components/ui/Badge";
 import { SearchBar, FilterBar, FilterChip } from "@/components/ui/SearchBar";
 import { SkeletonList, SkeletonCard } from "@/components/ui/Skeleton";
@@ -12,9 +14,12 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { EvidenceBlock } from "@/components/ui/EvidenceBlock";
 import { Timeline } from "@/components/ui/Timeline";
 import { Tabs } from "@/components/ui/Accordion";
+import { useToast } from "@/components/ui/Toast";
 import { Header } from "@/components/Header";
 import { formatDate, formatRelative } from "@/lib/constants";
-import { Briefcase, ChevronRight, RefreshCw } from "lucide-react";
+import { Briefcase, ChevronRight, RefreshCw, Download, ExternalLink, Save } from "lucide-react";
+
+const STATUS_OPTIONS = ["Open", "In Progress", "Resolved", "Closed"] as const;
 
 export default function InvestigationsPage() {
   const [cases, setCases] = useState<CaseSummary[]>([]);
@@ -26,6 +31,18 @@ export default function InvestigationsPage() {
   const [search, setSearch] = useState("");
   const [activeSev, setActiveSev] = useState<Severity | null>(null);
   const [activeTab, setActiveTab] = useState("evidence");
+  const [triageStatus, setTriageStatus] = useState<(typeof STATUS_OPTIONS)[number]>("Open");
+  const [savingTriage, setSavingTriage] = useState(false);
+  const [exportingId, setExportingId] = useState<string | null>(null);
+  const { show } = useToast();
+
+  // Read optional ?id=... deep-link from Dashboard on client mount
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const idParam = new URLSearchParams(window.location.search).get("id");
+      if (idParam) setSelectedId(idParam);
+    }
+  }, []);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -33,11 +50,11 @@ export default function InvestigationsPage() {
     fetchInvestigations()
       .then((c) => {
         setCases(c);
-        if (c.length > 0 && !selectedId) setSelectedId(c[0].id);
+        setSelectedId((prev) => prev || (c.length > 0 ? c[0].id : null));
       })
       .catch(() => setError(true))
       .finally(() => setLoading(false));
-  }, [selectedId]);
+  }, []);
 
   useEffect(() => {
     load();
@@ -50,10 +67,55 @@ export default function InvestigationsPage() {
     }
     setDetailLoading(true);
     fetchInvestigation(selectedId)
-      .then(setDetail)
+      .then((d) => {
+        setDetail(d);
+        if (d.status === "in_progress") setTriageStatus("In Progress");
+        else if (d.status === "closed") setTriageStatus("Closed");
+        else setTriageStatus("Open");
+      })
       .catch(() => setDetail(null))
       .finally(() => setDetailLoading(false));
   }, [selectedId]);
+
+  const handleSaveTriage = async () => {
+    if (!detail) return;
+    setSavingTriage(true);
+    try {
+      await updateInvestigation(detail.id, { status: triageStatus });
+      show("success", `Case ${detail.id} updated to ${triageStatus}.`);
+      load();
+    } catch (err: any) {
+      show("error", err?.message || "Failed to save case status.");
+    } finally {
+      setSavingTriage(false);
+    }
+  };
+
+  const handleReportDownload = async (invId: string, type: string, reportId: string) => {
+    setExportingId(reportId);
+    try {
+      const blob = await generateReport(invId, type);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const tLower = type.toLowerCase();
+      a.download =
+        tLower === "ncrp"
+          ? `${invId}-NCRP-Draft.txt`
+          : tLower === "bsa"
+          ? `${invId}-BSA-Sec63.pdf`
+          : tLower === "csv"
+          ? `${invId}_indicators.csv`
+          : `${invId}.${tLower}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      show("success", `${type} exported successfully.`);
+    } catch (err: any) {
+      show("error", err?.message || `Failed to export ${type}.`);
+    } finally {
+      setExportingId(null);
+    }
+  };
 
   const filtered = cases.filter((c) => {
     if (activeSev && c.severity !== activeSev) return false;
@@ -101,11 +163,7 @@ export default function InvestigationsPage() {
                 placeholder="Search cases..."
               />
               <FilterBar>
-                <FilterChip
-                  label="All"
-                  active={activeSev === null}
-                  onClick={() => setActiveSev(null)}
-                />
+                <FilterChip label="All" active={activeSev === null} onClick={() => setActiveSev(null)} />
                 {(["critical", "high", "suspicious", "clean"] as Severity[]).map((s) => (
                   <FilterChip
                     key={s}
@@ -177,37 +235,52 @@ export default function InvestigationsPage() {
             </Card>
           ) : (
             <Card surface={2} noPadding>
-              {/* Case header */}
               <div className="p-4 border-b border-soc-border">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
                       <span className="text-xs font-mono text-slate-500">{detail.id}</span>
                       <SeverityBadge severity={detail.severity} />
-                      <span className="text-xs text-slate-500 capitalize px-2 py-0.5 rounded bg-soc-surface-3">
+                      <span className="text-xs text-slate-400 capitalize px-2 py-0.5 rounded bg-soc-surface-3">
                         {detail.status.replace("_", " ")}
                       </span>
                     </div>
                     <h2 className="text-lg font-semibold text-slate-100">{detail.subject}</h2>
                     <p className="text-xs text-slate-500 mt-1">
                       Created {formatDate(detail.created)}
-                      {detail.assigned_to && ` · Assigned to ${detail.assigned_to}`}
+                      {detail.assigned_to && ` · Investigator: ${detail.assigned_to}`}
                     </p>
+                  </div>
+
+                  {/* Triage Status Control */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <select
+                      aria-label="Case triage status"
+                      value={triageStatus}
+                      onChange={(e) => setTriageStatus(e.target.value as any)}
+                      className="bg-soc-surface border border-soc-border-light rounded-md px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-accent"
+                    >
+                      {STATUS_OPTIONS.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                    <Button variant="secondary" size="sm" onClick={handleSaveTriage} loading={savingTriage}>
+                      <Save className="h-3.5 w-3.5" /> Update
+                    </Button>
                   </div>
                 </div>
               </div>
 
-              {/* Case overview */}
               <div className="px-4 py-3 bg-soc-surface border-b border-soc-border text-xs text-slate-400 font-mono">
                 {detail.overview}
               </div>
 
-              {/* Tabs */}
               <div className="px-4 pt-2">
                 <Tabs tabs={detailTabs} activeId={activeTab} onChange={setActiveTab} />
               </div>
 
-              {/* Tab content */}
               <div className="p-4">
                 {activeTab === "evidence" && <EvidenceBlock items={detail.evidence} />}
                 {activeTab === "timeline" && <Timeline events={detail.timeline} />}
@@ -219,11 +292,20 @@ export default function InvestigationsPage() {
                           key={i}
                           className="flex items-center gap-3 p-3 bg-soc-surface border border-soc-border rounded-md"
                         >
-                          <span className="text-xs font-mono text-slate-500 uppercase shrink-0 w-16">
+                          <span className="text-xs font-mono text-slate-500 uppercase shrink-0 w-20">
                             {ind.type}
                           </span>
                           <span className="text-sm text-slate-200 font-mono flex-1 truncate">{ind.value}</span>
                           {ind.risk && <SeverityBadge severity={ind.risk} />}
+                          {["ip", "domain", "url", "email", "hash"].includes(ind.type) && (
+                            <Link
+                              href={`/intel?q=${encodeURIComponent(ind.value)}&type=${encodeURIComponent(ind.type)}`}
+                              className="text-xs text-accent hover:text-accent-hover flex items-center gap-1 shrink-0"
+                            >
+                              <span>Intel</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </Link>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -259,7 +341,7 @@ export default function InvestigationsPage() {
                           key={i}
                           className="flex items-center gap-3 p-3 bg-soc-surface border border-soc-border rounded-md"
                         >
-                          <span className="text-xs text-slate-500 uppercase shrink-0 w-20 font-mono">
+                          <span className="text-xs text-slate-500 uppercase shrink-0 w-24 font-mono">
                             {rel.type}
                           </span>
                           <span className="text-sm text-slate-200 font-mono flex-1 truncate">{rel.node}</span>
@@ -278,10 +360,17 @@ export default function InvestigationsPage() {
                           key={r.id}
                           className="flex items-center gap-3 p-3 bg-soc-surface border border-soc-border rounded-md"
                         >
-                          <span className="text-xs font-mono text-accent shrink-0 font-bold">{r.type}</span>
-                          <span className="text-sm text-slate-300 flex-1 font-mono">{r.id}</span>
-                          <span className="text-xs text-slate-500">{formatDate(r.created)}</span>
-                          <span className="text-xs text-status-connected font-medium uppercase">{r.status}</span>
+                          <span className="text-xs font-mono text-accent shrink-0 font-bold w-12">{r.type}</span>
+                          <span className="text-sm text-slate-300 flex-1 font-mono truncate">{r.id}</span>
+                          <span className="text-xs text-slate-500 hidden sm:inline">{formatDate(r.created)}</span>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleReportDownload(r.investigation_id, r.type, r.id)}
+                            loading={exportingId === r.id}
+                          >
+                            <Download className="h-3.5 w-3.5" /> Export
+                          </Button>
                         </div>
                       ))}
                     </div>

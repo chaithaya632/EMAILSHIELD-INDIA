@@ -1,0 +1,37 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # Run every 3 days at 00:00 UTC so Supabase free-tier never pauses for inactivity
+    - cron: "0 0 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase Auth & REST Gateway
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          LIVE_APP_URL: ${{ secrets.LIVE_APP_URL }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "SUPABASE_URL / SUPABASE_ANON_KEY secrets are not configured; skipping ping."
+            exit 0
+          fi
+
+          # Ping Auth health endpoint and PostgREST OpenAPI schema using anon key (no service_role)
+          curl -fsS -o /dev/null -w "Auth HTTP %{http_code}\n" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/auth/v1/health"
+
+          curl -fsS -o /dev/null -w "REST HTTP %{http_code}\n" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/rest/v1/"
+
+          if [ -n "$LIVE_APP_URL" ]; then
+            curl -fsS -o /dev/null -w "Web Health HTTP %{http_code}\n" \
+              "$LIVE_APP_URL/api/health" || true
+          fi

@@ -21,6 +21,7 @@ export type ApiErrorCode =
   | "RATE_LIMITED"
   | "DECRYPTION_FAILED"
   | "IMAP_ERROR"
+  | "VALIDATION_ERROR"
   | "INTERNAL_ERROR";
 
 export function apiSuccess<T>(data: T, status = 200, headers?: HeadersInit) {
@@ -44,9 +45,13 @@ export function apiError(
   let headers: HeadersInit | undefined;
 
   if (detailsOrHeaders) {
-    // If it looks like HTTP headers (has Cache-Control or Pragma), treat as headers
+    // If it looks like HTTP headers (Headers instance or has Cache-Control/Pragma), treat as headers
     const asRecord = detailsOrHeaders as Record<string, unknown>;
-    if (asRecord["Cache-Control"] || asRecord["Pragma"]) {
+    if (
+      detailsOrHeaders instanceof Headers ||
+      typeof asRecord["Cache-Control"] === "string" ||
+      typeof asRecord["Pragma"] === "string"
+    ) {
       headers = detailsOrHeaders as HeadersInit;
     } else {
       sanitizedDetails = { ...asRecord };

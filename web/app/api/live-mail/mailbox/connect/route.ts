@@ -1,12 +1,7 @@
 /**
  * web/app/api/live-mail/mailbox/connect/route.ts
  * Secure mailbox connection & asymmetric credential provisioning endpoint.
- * 
- * Strict Security Guarantees:
- * 1. User authentication enforced via Supabase session (user_id strictly from auth context).
- * 2. Hostname and TLS validated before credential storage (unless skip_test requested).
- * 3. Asymmetric hybrid envelope encryption (RSA-OAEP + AES-256-GCM + tenant AAD).
- * 4. Zero plaintext credential persistence or echoing.
+ * Performs initial IMAP fetch + real forensic analysis on fetched messages.
  */
 
 import { NextRequest } from "next/server";
@@ -14,13 +9,8 @@ import { getAuthenticatedUser } from "@/lib/supabase/route";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { testGmailImapConnection } from "@/lib/imap-test";
 import { encryptMailboxCredentialAsymmetric } from "@/lib/crypto/sentinel-crypto";
-
-function maskEmail(email: string): string {
-  if (!email || !email.includes("@")) return email;
-  const [local, domain] = email.split("@");
-  if (local.length <= 2) return `${local[0]}***@${domain}`;
-  return `${local.slice(0, 2)}***${local.slice(-1)}@${domain}`;
-}
+import { analyzeEmailForensics } from "@/lib/forensic-engine";
+import { maskEmailAddress, persistCaseWithIndicators } from "@/lib/case-helpers";
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,9 +21,14 @@ export async function POST(request: NextRequest) {
     }
 
     const userId = user.id;
-    const body = await request.json().catch(() => ({}));
-    const { email, app_password, skip_test = false } = body;
+    let body: Record<string, any>;
+    try {
+      body = await request.json();
+    } catch {
+      return apiError("BAD_REQUEST", "Invalid JSON request body.", 400);
+    }
 
+    const { email, app_password, skip_test = false } = body;
     const cleanEmail = typeof email === "string" ? email.trim() : "";
     const cleanPassword = typeof app_password === "string" ? app_password.trim() : "";
 
@@ -45,16 +40,18 @@ export async function POST(request: NextRequest) {
       return apiError("INVALID_PASSWORD", "Google App Password is required.", 400);
     }
 
-    // Step 1: Real IMAP connection test unless explicitly skipped
+    // Step 1: Real IMAP connection test & initial bounded message fetch unless skipped
     let testResult: any = null;
     if (!skip_test) {
       testResult = await testGmailImapConnection(cleanEmail, cleanPassword, {
         fetchMessages: true,
-        maxMessages: 50,
+        includeBody: true,
+        maxMessages: 25,
       });
       if (!testResult.success) {
+        const errCode = testResult.error === "AUTHENTICATION_FAILED" ? "INVALID_PASSWORD" : "IMAP_ERROR";
         return apiError(
-          "INVALID_PASSWORD",
+          errCode,
           testResult.message || "Failed to authenticate against Gmail IMAP.",
           400
         );
@@ -101,7 +98,8 @@ export async function POST(request: NextRequest) {
       await client
         .from("sentinel_workers")
         .update({ desired_state: "RUNNING", updated_at: new Date().toISOString() })
-        .eq("id", worker.id);
+        .eq("id", worker.id)
+        .eq("user_id", userId);
     }
 
     // Step 4: Upsert mailbox record
@@ -117,7 +115,6 @@ export async function POST(request: NextRequest) {
     let mailboxId: string | null = existingMb?.id || null;
 
     if (existingMb) {
-      // Step 4A: Update non-credential metadata on existing mailbox
       const { error: mbUpdErr } = await client
         .from("sentinel_mailboxes")
         .update({
@@ -133,7 +130,6 @@ export async function POST(request: NextRequest) {
         .eq("id", existingMb.id)
         .eq("user_id", userId);
 
-      // Step 4B: Rotate encrypted credential envelope via SECURITY DEFINER RPC
       const { error: rpcErr } = await client.rpc("rpc_set_encrypted_mailbox_credential", {
         p_worker_id: worker.id,
         p_ciphertext: envelope,
@@ -141,11 +137,14 @@ export async function POST(request: NextRequest) {
         p_expected_previous_version: existingMb.credential_version || null,
       });
 
-      if (rpcErr && mbUpdErr) {
-        return apiError("INTERNAL_ERROR", "Failed to update mailbox credential: " + rpcErr.message, 500);
+      if (mbUpdErr || rpcErr) {
+        return apiError(
+          "INTERNAL_ERROR",
+          "Failed to update mailbox credential: " + (rpcErr?.message || mbUpdErr?.message || "Database error"),
+          500
+        );
       }
     } else {
-      // Step 4C: Insert new mailbox record (Omit .select() to prevent PostgREST RLS evaluate on SELECT false)
       const { error: mbInsErr } = await client
         .from("sentinel_mailboxes")
         .insert({
@@ -166,7 +165,6 @@ export async function POST(request: NextRequest) {
         return apiError("INTERNAL_ERROR", "Failed to register mailbox in database: " + mbInsErr.message, 500);
       }
 
-      // Retrieve authoritative ID from safe projection view
       const { data: newMbSafe } = await client
         .from("sentinel_mailboxes_safe")
         .select("id")
@@ -177,7 +175,6 @@ export async function POST(request: NextRequest) {
       mailboxId = newMbSafe?.id || null;
     }
 
-    // Step 4D: Strict Verification Gate — Fail closed if mailbox not persisted in DB
     const { data: verifiedMb, error: verifyErr } = await client
       .from("sentinel_mailboxes_safe")
       .select("id, email_address, provider, is_active")
@@ -194,97 +191,71 @@ export async function POST(request: NextRequest) {
     }
     mailboxId = verifiedMb.id;
 
-    // Step 5: Ingest real message headers into cases table and update checkpoint
+    // Step 5: Ingest & forensically score real messages under RLS
     if (testResult?.messages && testResult.messages.length > 0) {
-      try {
-        const caseRows = testResult.messages.map((m: any) => ({
-          user_id: userId,
-          case_number: `LIVE-${m.uid}`,
-          sha256: `LIVE-MSG-${m.uid}`,
-          threat_verdict: "CLEAN",
-          risk_score: "15",
-          verdict_confidence: 90,
-          status: "Open",
-          assigned_investigator: "Sentinel Live Monitor",
-          analyst_notes: "Ingested via Live Mail Gmail IMAP monitoring.",
-          case_severity: "LOW",
-          subject: m.subject || "(No Subject)",
-          sender: m.sender || "Unknown Sender",
-          content_type: "text/plain",
-          raw_json: {
-            case_id: `LIVE-${m.uid}`,
-            case_number: `LIVE-${m.uid}`,
-            subject: m.subject,
-            sender: m.sender,
-            recipient: m.recipient || cleanEmail,
-            date: m.date,
-            message_uid: m.uid,
-            message_id: m.messageId,
-            threat_verdict: "CLEAN",
-            risk_score: 15,
-            case_severity: "LOW",
-            status: "Open",
-            source: "live_mail",
-            rule_findings: [],
-            indicators: [
-              { type: "email", value: m.sender, source: "Headers" }
-            ],
-            auth_alignment: {
-              effective_dmarc: "PASS",
-              threat_detected: false,
-            },
-          },
-        }));
+      const caseNumbers = testResult.messages.map((m: any) => `LIVE-${m.uid}`);
+      const { data: existingCases } = await client
+        .from("cases")
+        .select("case_number")
+        .eq("user_id", userId)
+        .in("case_number", caseNumbers);
 
-        // Check for existing cases to prevent duplicate constraint violations
-        const caseNumbers = caseRows.map((r: any) => r.case_number);
-        const { data: existingCases } = await client
-          .from("cases")
-          .select("case_number")
+      const existingSet = new Set((existingCases || []).map((c: any) => c.case_number));
+      const newMessages = testResult.messages.filter((m: any) => !existingSet.has(`LIVE-${m.uid}`));
+
+      let geoCount = 0;
+      for (const m of newMessages) {
+        const rawSource =
+          m.rawEmail ||
+          `From: ${m.sender || "Unknown"}\nTo: ${m.recipient || cleanEmail}\nSubject: ${m.subject || "(No Subject)"}\nDate: ${m.date || new Date().toUTCString()}\nMessage-ID: ${m.messageId}\n\n`;
+
+        const forensic = await analyzeEmailForensics(rawSource, {
+          caseId: `LIVE-${m.uid}`,
+          uid: String(m.uid),
+          sourceMode: "live_mail",
+          skipGeoIP: geoCount >= 5,
+        });
+        if (forensic.infrastructure_intel.is_identified) geoCount++;
+
+        await persistCaseWithIndicators(client, userId, forensic, {
+          source: "live_mail",
+          source_mode: "LIVE_MAIL",
+          message_uid: m.uid,
+          message_id: m.messageId,
+          raw_email: rawSource,
+        });
+      }
+
+      if (mailboxId) {
+        const highestUid = testResult.messages.reduce((max: number, m: any) => Math.max(max, m.uid), 0);
+        const { data: existingCp } = await client
+          .from("sentinel_checkpoints")
+          .select("id")
           .eq("user_id", userId)
-          .in("case_number", caseNumbers);
+          .eq("mailbox_id", mailboxId)
+          .limit(1)
+          .maybeSingle();
 
-        const existingSet = new Set((existingCases || []).map((c: any) => c.case_number));
-        const newCases = caseRows.filter((r: any) => !existingSet.has(r.case_number));
-
-        if (newCases.length > 0) {
-          await client.from("cases").insert(newCases);
-        }
-
-        // Upsert checkpoint with highest UID
-        if (mailboxId) {
-          const highestUid = testResult.messages.reduce((max: number, m: any) => Math.max(max, m.uid), 0);
-          const { data: existingCp } = await client
+        if (existingCp) {
+          await client
             .from("sentinel_checkpoints")
-            .select("id")
-            .eq("user_id", userId)
-            .eq("mailbox_id", mailboxId)
-            .limit(1)
-            .maybeSingle();
-
-          if (existingCp) {
-            await client
-              .from("sentinel_checkpoints")
-              .update({
-                last_processed_uid: highestUid,
-                last_scan_timestamp: new Date().toISOString(),
-              })
-              .eq("id", existingCp.id);
-          } else {
-            await client
-              .from("sentinel_checkpoints")
-              .insert({
-                user_id: userId,
-                worker_id: worker.id,
-                mailbox_id: mailboxId,
-                folder_name: "INBOX",
-                last_processed_uid: highestUid,
-                last_scan_timestamp: new Date().toISOString(),
-              });
-          }
+            .update({
+              last_processed_uid: highestUid,
+              last_scan_timestamp: new Date().toISOString(),
+            })
+            .eq("id", existingCp.id);
+        } else {
+          await client
+            .from("sentinel_checkpoints")
+            .insert({
+              user_id: userId,
+              worker_id: worker.id,
+              mailbox_id: mailboxId,
+              folder_name: "INBOX",
+              last_processed_uid: highestUid,
+              last_scan_timestamp: new Date().toISOString(),
+            });
         }
-      } catch {
-        // Non-fatal: do not block mailbox connection on cases sync
       }
     }
 
@@ -294,7 +265,7 @@ export async function POST(request: NextRequest) {
       state: "ACTIVE",
       connected: true,
       mailbox: {
-        email_address: maskEmail(cleanEmail),
+        email_address: maskEmailAddress(cleanEmail),
         provider: "gmail",
         is_active: true,
       },

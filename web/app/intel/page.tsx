@@ -1,7 +1,7 @@
 // web/app/intel/page.tsx
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { fetchIntel } from "@/lib/api";
 import type { IntelResult } from "@/lib/types/soc";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -31,15 +31,33 @@ export default function IntelPage() {
   const [error, setError] = useState(false);
   const [searched, setSearched] = useState(false);
 
-  const handleSearch = () => {
-    if (!query.trim()) return;
+  const runSearch = useCallback((targetQuery: string, targetType: string) => {
+    if (!targetQuery.trim()) return;
     setLoading(true);
     setError(false);
     setSearched(true);
-    fetchIntel(query.trim(), type)
+    fetchIntel(targetQuery.trim(), targetType)
       .then(setResult)
       .catch(() => setError(true))
       .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const sp = new URLSearchParams(window.location.search);
+      const qParam = sp.get("q");
+      const tParam = sp.get("type");
+      if (qParam) {
+        const chosenType = tParam && INDICATOR_TYPES.some((t) => t.key === tParam) ? tParam : "ip";
+        setQuery(qParam);
+        setType(chosenType);
+        runSearch(qParam, chosenType);
+      }
+    }
+  }, [runSearch]);
+
+  const handleSearch = () => {
+    runSearch(query, type);
   };
 
   return (
@@ -188,11 +206,15 @@ export default function IntelPage() {
                     </p>
                     <p className="text-slate-300">
                       <span className="text-slate-500 text-xs">Registered:</span>{" "}
-                      {new Date(result.rdap.created).toLocaleDateString()}
+                      {result.rdap.created && result.rdap.created !== "Unavailable"
+                        ? new Date(result.rdap.created).toLocaleDateString()
+                        : "Unavailable"}
                     </p>
                     <p className="text-slate-300">
                       <span className="text-slate-500 text-xs">Expires:</span>{" "}
-                      {new Date(result.rdap.expires).toLocaleDateString()}
+                      {result.rdap.expires && result.rdap.expires !== "Unavailable"
+                        ? new Date(result.rdap.expires).toLocaleDateString()
+                        : "Unavailable"}
                     </p>
                     <div className="flex gap-1 flex-wrap mt-1">
                       {result.rdap.status.map((s, i) => (

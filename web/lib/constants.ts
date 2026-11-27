@@ -65,6 +65,7 @@ export function maskValue(value: string): string {
   if (!value) return '—';
   if (value.includes('@')) {
     const [name, domain] = value.split('@');
+    if (!name) return `******@${domain}`;
     return `${name[0]}******@${domain}`;
   }
   // phone-like

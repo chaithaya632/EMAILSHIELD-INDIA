@@ -4,9 +4,11 @@
 import { useState, useCallback, useEffect } from "react";
 import {
   analyzeEmail,
+  analyzeRawEmailText,
   analyzeSample,
   fetchLiveMail,
   fetchLiveMailEmail,
+  generateReport,
 } from "@/lib/api";
 import type { EmailDetail, EmailSummary } from "@/lib/types/soc";
 import { Card, CardHeader } from "@/components/ui/Card";
@@ -110,6 +112,11 @@ export default function AnalyzeEmailPage() {
   const [activeTab, setActiveTab] = useState<ForensicTab>("overview");
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
+  // Paste raw RFC822 input state
+  const [showPasteBox, setShowPasteBox] = useState(false);
+  const [rawEmailText, setRawEmailText] = useState("");
+  const [exportingFmt, setExportingFmt] = useState<string | null>(null);
+
   // Live mail state
   const [emails, setEmails] = useState<EmailSummary[]>([]);
   const [loadingEmails, setLoadingEmails] = useState(false);
@@ -143,19 +150,25 @@ export default function AnalyzeEmailPage() {
     if (source === "live") loadEmails();
   }, [source, loadEmails]);
 
-  const copyToClipboard = (text: string, fieldName: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedField(fieldName);
-    setTimeout(() => setCopiedField(null), 2000);
-    show("info", `Copied ${fieldName} to clipboard`);
+  const copyToClipboard = async (text: string, fieldName: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField(fieldName);
+      setTimeout(() => setCopiedField(null), 2000);
+      show("info", `Copied ${fieldName} to clipboard`);
+    } catch {
+      show("error", `Clipboard permission denied while copying ${fieldName}.`);
+    }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
 
     if (file.size > 10 * 1024 * 1024) {
       show("error", "File exceeds 10MB maximum limit.");
+      input.value = "";
       return;
     }
 
@@ -167,10 +180,53 @@ export default function AnalyzeEmailPage() {
       setAnalysisResult(result);
       setActiveTab("overview");
       show("success", "Full forensic analysis completed successfully.");
-    } catch {
-      show("error", "Failed to analyze email. Ensure it is a valid .eml file.");
+    } catch (err: any) {
+      show("error", err?.message || "Failed to analyze email. Ensure it is a valid .eml file.");
+    } finally {
+      input.value = "";
+      setAnalyzing(false);
+    }
+  };
+
+  const handleRawPasteAnalyze = async () => {
+    if (!rawEmailText.trim()) return;
+    setAnalyzing(true);
+    setAnalysisResult(null);
+    try {
+      const result = await analyzeRawEmailText(rawEmailText.trim());
+      setAnalysisResult(result);
+      setActiveTab("overview");
+      setShowPasteBox(false);
+      show("success", "Raw RFC822 email analyzed successfully.");
+    } catch (err: any) {
+      show("error", err?.message || "Failed to analyze pasted email text.");
     } finally {
       setAnalyzing(false);
+    }
+  };
+
+  const handleExportEvidence = async (fmt: "PDF" | "BSA" | "NCRP") => {
+    const targetCaseId = analysisResult?.case_id || analysisResult?.uid;
+    if (!targetCaseId) return;
+    setExportingFmt(fmt);
+    try {
+      const blob = await generateReport(targetCaseId, fmt);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download =
+        fmt === "NCRP"
+          ? `${targetCaseId}-NCRP-Draft.txt`
+          : fmt === "BSA"
+          ? `${targetCaseId}-BSA-Sec63.pdf`
+          : `${targetCaseId}-Forensic-Report.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+      show("success", `${fmt} evidence package exported.`);
+    } catch (err: any) {
+      show("error", err?.message || `Failed to export ${fmt} package.`);
+    } finally {
+      setExportingFmt(null);
     }
   };
 
@@ -274,31 +330,67 @@ export default function AnalyzeEmailPage() {
           <div className="space-y-6">
             {!analysisResult && (
               <>
-                {/* File Upload Box */}
+                {/* File Upload Box + Raw Paste Toggle */}
                 <Card surface={2}>
-                  <div className="border-2 border-dashed border-soc-border-light rounded-lg p-8 text-center hover:border-accent transition-colors relative">
-                    <input
-                      type="file"
-                      accept=".eml,message/rfc822"
-                      onChange={handleFileUpload}
-                      disabled={analyzing}
-                      className="absolute inset-0 opacity-0 cursor-pointer disabled:cursor-not-allowed"
-                    />
-                    <div className="flex flex-col items-center justify-center space-y-3 pointer-events-none">
-                      <div className="p-3 rounded-full bg-soc-surface-3 text-accent">
-                        <Upload className="h-6 w-6" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium text-slate-200">
-                          {analyzing
-                            ? "Running 11-layer forensic investigation..."
-                            : "Drop .eml file here or click to browse"}
-                        </p>
-                        <p className="text-xs text-slate-500 mt-1">
-                          RFC822 email format up to 10MB (Raw headers, MIME, attachments analyzed)
-                        </p>
+                  <div className="space-y-4">
+                    <div className="border-2 border-dashed border-soc-border-light rounded-lg p-8 text-center hover:border-accent transition-colors relative">
+                      <input
+                        type="file"
+                        accept=".eml,message/rfc822"
+                        onChange={handleFileUpload}
+                        disabled={analyzing}
+                        className="absolute inset-0 opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                      />
+                      <div className="flex flex-col items-center justify-center space-y-3 pointer-events-none">
+                        <div className="p-3 rounded-full bg-soc-surface-3 text-accent">
+                          <Upload className="h-6 w-6" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-slate-200">
+                            {analyzing
+                              ? "Running 11-layer forensic investigation..."
+                              : "Drop .eml file here or click to browse"}
+                          </p>
+                          <p className="text-xs text-slate-500 mt-1">
+                            RFC822 email format up to 4.5MB direct serverless analysis (10MB hard cap)
+                          </p>
+                        </div>
                       </div>
                     </div>
+
+                    <div className="flex items-center justify-between border-t border-soc-border/60 pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowPasteBox(!showPasteBox)}
+                        className="text-xs font-medium text-accent hover:text-accent-hover flex items-center gap-1.5"
+                      >
+                        <Terminal className="h-3.5 w-3.5" />
+                        <span>{showPasteBox ? "Hide Raw RFC822 Paste Input" : "Or Paste Raw Email / Headers"}</span>
+                      </button>
+                    </div>
+
+                    {showPasteBox && (
+                      <div className="space-y-3 pt-1">
+                        <textarea
+                          rows={6}
+                          value={rawEmailText}
+                          onChange={(e) => setRawEmailText(e.target.value)}
+                          placeholder="Paste full RFC822 raw headers and email body here..."
+                          className="w-full rounded-md bg-soc-surface border border-soc-border-light p-3 text-xs font-mono text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-accent"
+                        />
+                        <div className="flex justify-end">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={handleRawPasteAnalyze}
+                            disabled={analyzing || !rawEmailText.trim()}
+                            loading={analyzing}
+                          >
+                            Analyze Raw Email
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </Card>
 
@@ -403,6 +495,48 @@ export default function AnalyzeEmailPage() {
                             ? `${domRep.domain_age_days}d (${Math.floor(domRep.domain_age_days / 365)}y)`
                             : "Established"}
                         </span>
+                      </div>
+                    </div>
+                  </div>
+                ) : analysisResult.risk_status === "suspicious" ? (
+                  <div className="rounded-xl p-5 border-2 border-amber-500/70 bg-gradient-to-r from-amber-950/70 via-amber-900/30 to-soc-surface-2 shadow-lg shadow-amber-950/30 space-y-3">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-400 text-slate-950 flex items-center gap-1.5 shadow-sm">
+                          <AlertTriangle className="h-3.5 w-3.5" />
+                          <span>Suspicious Activity</span>
+                        </span>
+                        <span className="text-xs text-amber-300 font-medium">
+                          Case: {analysisResult.case_id || analysisResult.uid}
+                        </span>
+                      </div>
+                      <SeverityBadge severity={analysisResult.risk_status} size="md" />
+                    </div>
+                    <div>
+                      <h2 className="text-lg md:text-xl font-bold text-amber-100 flex items-center gap-2">
+                        <AlertCircle className="h-6 w-6 text-amber-400 shrink-0" />
+                        <span>STATUS: SUSPICIOUS — PROCEED WITH CAUTION</span>
+                      </h2>
+                      <p className="text-xs md:text-sm text-amber-200/90 mt-1 max-w-4xl">
+                        {analysisResult.plain_language_summary}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-amber-500/20 text-xs">
+                      <div>
+                        <span className="text-amber-400/80 block text-[0.6875rem]">Risk Score</span>
+                        <span className="font-mono font-bold text-amber-300">{analysisResult.risk_score} / 100</span>
+                      </div>
+                      <div>
+                        <span className="text-amber-400/80 block text-[0.6875rem]">Effective DMARC</span>
+                        <span className="font-mono font-bold text-amber-300">{auth?.effective_dmarc || "NONE"}</span>
+                      </div>
+                      <div>
+                        <span className="text-amber-400/80 block text-[0.6875rem]">Originating IP</span>
+                        <span className="font-mono text-slate-200">{infra?.origin_ip || "Unavailable"} {infra?.flag}</span>
+                      </div>
+                      <div>
+                        <span className="text-amber-400/80 block text-[0.6875rem]">Threat Vectors</span>
+                        <span className="font-medium text-amber-300">{findings.length} Rule Findings</span>
                       </div>
                     </div>
                   </div>
@@ -518,7 +652,7 @@ export default function AnalyzeEmailPage() {
                     { key: "overview", label: "Overview & AI Safety", icon: Shield },
                     { key: "infrastructure", label: "Dual-Card Infra & GeoIP", icon: Globe },
                     { key: "authentication", label: "RFC 7489 Auth Matrix", icon: Key },
-                    { key: "ioc_urls", label: `IOCs & URLs (${iocs.length + urls.length})`, icon: LinkIcon },
+                    { key: "ioc_urls", label: `IOCs & URLs (${iocs.length})`, icon: LinkIcon },
                     { key: "indian_financial", label: "🇮🇳 Indian Cyber Intel", icon: Zap },
                     { key: "rule_findings", label: `Rule Findings (${findings.length})`, icon: FileText },
                     { key: "hop_transit", label: `MTA Relay Hops (${hops.length})`, icon: Server },
@@ -1114,9 +1248,29 @@ export default function AnalyzeEmailPage() {
                             </div>
                           )}
 
-                          <div className="p-3 rounded bg-soc-surface border border-soc-border text-xs text-slate-400">
-                            <b>Legal Evidence Reference:</b> Formatted in accordance with Section 63(4)(c) of the
-                            Bharatiya Sakshya Adhiniyam, 2023 (BSA) for direct cybercrime.gov.in / NCRP complaint filing.
+                          <div className="p-3 rounded bg-soc-surface border border-soc-border text-xs text-slate-400 flex items-center justify-between flex-wrap gap-3">
+                            <span>
+                              <b>Legal Evidence Reference:</b> Formatted in accordance with Section 63(4)(c) of the
+                              Bharatiya Sakshya Adhiniyam, 2023 (BSA) for direct cybercrime.gov.in / NCRP complaint filing.
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => handleExportEvidence("BSA")}
+                                loading={exportingFmt === "BSA"}
+                              >
+                                BSA Sec. 63 PDF
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => handleExportEvidence("NCRP")}
+                                loading={exportingFmt === "NCRP"}
+                              >
+                                NCRP Draft (.txt)
+                              </Button>
+                            </div>
                           </div>
                         </div>
                       ) : (

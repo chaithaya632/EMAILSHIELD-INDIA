@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState, useRef, useCallback } from "react";
+import Link from "next/link";
 import { fetchAttackGraph } from "@/lib/api";
 import type { AttackGraphData, GraphNode, Severity } from "@/lib/types/soc";
 import { Card } from "@/components/ui/Card";
@@ -18,6 +19,7 @@ import {
   Maximize,
   RotateCcw,
   RefreshCw,
+  ExternalLink,
 } from "lucide-react";
 
 const nodeColors: Record<string, string> = {
@@ -169,7 +171,7 @@ export default function AttackGraphPage() {
                       <ZoomIn className="h-4 w-4" />
                     </button>
                     <button
-                      onClick={() => setZoom(1)}
+                      onClick={reset}
                       className="p-1.5 rounded hover:bg-soc-surface-3 text-slate-400"
                       aria-label="Fit"
                     >
@@ -200,6 +202,8 @@ export default function AttackGraphPage() {
                     />
                   ) : (
                     <svg
+                      viewBox="0 0 640 480"
+                      preserveAspectRatio="xMidYMid meet"
                       className="w-full h-full"
                       style={{
                         transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
@@ -233,6 +237,7 @@ export default function AttackGraphPage() {
                           <g
                             key={n.id}
                             transform={`translate(${n.x}, ${n.y})`}
+                            onMouseDown={(e) => e.stopPropagation()}
                             onClick={(e) => {
                               e.stopPropagation();
                               setSelectedNode(n);
@@ -275,6 +280,25 @@ export default function AttackGraphPage() {
                     <div>
                       <p className="text-xs text-slate-500">Value</p>
                       <p className="text-sm text-slate-200 font-mono break-all">{selectedNode.value}</p>
+                      <div className="mt-2">
+                        {selectedNode.type === "case" ? (
+                          <Link
+                            href={`/investigations?id=${encodeURIComponent(selectedNode.id)}`}
+                            className="inline-flex items-center gap-1 text-xs text-accent hover:text-accent-hover"
+                          >
+                            <span>Open Case Investigation</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </Link>
+                        ) : (
+                          <Link
+                            href={`/intel?q=${encodeURIComponent(selectedNode.value)}&type=${encodeURIComponent(selectedNode.type)}`}
+                            className="inline-flex items-center gap-1 text-xs text-accent hover:text-accent-hover"
+                          >
+                            <span>Inspect in Threat Intel</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </Link>
+                        )}
+                      </div>
                     </div>
                     <div>
                       <p className="text-xs text-slate-500 mb-1">Relationships</p>

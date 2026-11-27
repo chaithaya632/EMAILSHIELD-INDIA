@@ -28,21 +28,29 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(false);
+  const load = useCallback((silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(false);
+    }
     fetchDashboard()
       .then((d) => setData(d))
-      .catch(() => setError(true))
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (!silent) setError(true);
+      })
+      .finally(() => {
+        if (!silent) setLoading(false);
+      });
   }, []);
 
   useEffect(() => {
-    load();
+    load(false);
+    const interval = setInterval(() => load(true), 30000);
+    return () => clearInterval(interval);
   }, [load]);
 
   const onNavigate = (page: string) => {
-    router.push(`/${page}`);
+    router.push(page.startsWith("/") ? page : `/${page}`);
   };
 
   return (
@@ -52,7 +60,7 @@ export default function DashboardPage() {
         description="Security operations overview and threat activity"
         actions={
           <button
-            onClick={load}
+            onClick={() => load(false)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-soc-surface-2 text-slate-300 hover:text-white hover:bg-soc-surface-3 transition-colors border border-soc-border"
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -192,7 +200,7 @@ export default function DashboardPage() {
                       <div
                         key={item.id}
                         className="flex items-center gap-3 p-2.5 rounded-md bg-soc-surface border border-soc-border hover:border-soc-border-light transition-colors cursor-pointer"
-                        onClick={() => onNavigate("investigations")}
+                        onClick={() => onNavigate(`/investigations?id=${encodeURIComponent(item.id)}`)}
                       >
                         <SeverityBadge severity={item.severity} />
                         <div className="flex-1 min-w-0">
@@ -226,7 +234,7 @@ export default function DashboardPage() {
                       <div
                         key={c.id}
                         className="flex items-center gap-3 p-2.5 rounded-md bg-soc-surface border border-soc-border hover:border-soc-border-light transition-colors cursor-pointer"
-                        onClick={() => onNavigate("investigations")}
+                        onClick={() => onNavigate(`/investigations?id=${encodeURIComponent(c.id)}`)}
                       >
                         <SeverityBadge severity={c.severity} />
                         <div className="flex-1 min-w-0">

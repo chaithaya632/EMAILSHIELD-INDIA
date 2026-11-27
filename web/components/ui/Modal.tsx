@@ -1,6 +1,7 @@
-// web/components/ui/Modal.tsx
-import { type ReactNode, useEffect } from 'react';
-import { X } from 'lucide-react';
+"use client";
+
+import { type ReactNode, useEffect } from "react";
+import { X } from "lucide-react";
 
 interface ModalProps {
   open: boolean;
@@ -8,30 +9,30 @@ interface ModalProps {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: "sm" | "md" | "lg" | "xl";
 }
 
 const sizeClasses: Record<string, string> = {
-  sm: 'max-w-md',
-  md: 'max-w-lg',
-  lg: 'max-w-2xl',
-  xl: 'max-w-4xl',
+  sm: "max-w-md",
+  md: "max-w-lg",
+  lg: "max-w-2xl",
+  xl: "max-w-4xl",
 };
 
-export function Modal({ open, onClose, title, children, footer, size = 'md' }: ModalProps) {
+export function Modal({ open, onClose, title, children, footer, size = "md" }: ModalProps) {
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === "Escape") onClose();
     };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
   }, [open, onClose]);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in" role="dialog" aria-modal="true">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
       <div className={`relative w-full ${sizeClasses[size]} bg-soc-surface border border-soc-border-light rounded-lg shadow-2xl animate-slide-up max-h-[90vh] flex flex-col`}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-soc-border shrink-0">
@@ -72,7 +73,7 @@ export function ConfirmDialog({
   onConfirm,
   title,
   message,
-  confirmLabel = 'Confirm',
+  confirmLabel = "Confirm",
   danger,
   loading,
 }: ConfirmDialogProps) {
@@ -93,11 +94,11 @@ export function ConfirmDialog({
           <button
             onClick={onConfirm}
             disabled={loading}
-            className={`text-sm px-3.5 py-2 rounded-md font-medium text-white transition-colors disabled:opacity-50 ${
-              danger ? 'bg-severity-critical hover:bg-red-600' : 'bg-accent hover:bg-accent-hover'
+            className={`text-sm px-3.5 py-2 rounded-md font-semibold transition-colors disabled:opacity-50 ${
+              danger ? "bg-severity-critical text-white hover:bg-red-600" : "bg-accent text-[#06141a] hover:bg-accent-hover"
             }`}
           >
-            {loading ? 'Processing...' : confirmLabel}
+            {loading ? "Processing..." : confirmLabel}
           </button>
         </>
       }

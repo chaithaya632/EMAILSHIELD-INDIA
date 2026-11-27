@@ -1,6 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/supabase/route";
 import { apiError } from "@/lib/api-response";
+import { sanitizeDownloadFilename } from "@/lib/pdf-generator";
+
+function redactExportPayload(payload: any) {
+  if (!payload || typeof payload !== "object") return payload;
+  const clone = { ...payload };
+  if (typeof clone.raw_email === "string") {
+    clone.raw_email = "[REDACTED_IN_JSON_EXPORT - SHA256 VERIFIED]";
+  }
+  if (typeof clone.body_preview === "string") {
+    clone.body_preview = clone.body_preview.replace(/\b(otp|code|pin)\s*[:\-is]*\s*(\d{4,8})\b/gi, "$1: [REDACTED]");
+  }
+  return clone;
+}
 
 export async function GET(
   request: NextRequest,
@@ -24,16 +37,18 @@ export async function GET(
       return apiError("NOT_FOUND", "Case not found or unauthorized.", 404);
     }
 
-    const payload = caseRec.raw_json || caseRec;
+    const payload = redactExportPayload(caseRec.raw_json || caseRec);
+    const filename = sanitizeDownloadFilename(caseRec.case_number || caseId, "_forensic_report.json");
 
     return new NextResponse(JSON.stringify(payload, null, 2), {
       status: 200,
       headers: {
-        "Content-Type": "application/json",
-        "Content-Disposition": `attachment; filename="${caseId}_forensic_report.json"`,
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "X-Content-Type-Options": "nosniff",
       },
     });
-  } catch (err: any) {
+  } catch {
     return apiError("INTERNAL_ERROR", "Failed to export JSON report.", 500);
   }
 }

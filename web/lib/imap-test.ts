@@ -1,12 +1,13 @@
 /**
  * web/lib/imap-test.ts
- * Real IMAP TLS connection tester and message header retriever for Gmail Sentinel mailboxes.
- * 
+ * Real IMAP TLS connection tester and message retriever for Gmail Sentinel mailboxes.
+ *
  * Invariants:
  * 1. Strict SSRF Protection: Rejects any host other than imap.gmail.com:993.
  * 2. TLS Certificate Verification: Mandatory TLS with rejectUnauthorized: true.
- * 3. Step validation: Greeting -> LOGIN -> SELECT INBOX -> (optional FETCH_HEADERS) -> LOGOUT.
+ * 3. Step validation: Greeting -> LOGIN -> SELECT INBOX -> (optional FETCH) -> LOGOUT.
  * 4. Zero Credential Exposure: Password is never logged, printed, or echoed in errors.
+ * 5. CRLF Injection Prevention & Literal-Aware FETCH Parsing.
  */
 
 import tls from "node:tls";
@@ -18,10 +19,12 @@ export interface ImapMessageHeader {
   recipient?: string;
   date: string;
   messageId: string;
+  rawEmail?: string;
 }
 
 export interface ImapTestOptions {
   fetchMessages?: boolean;
+  includeBody?: boolean;
   maxMessages?: number;
   sinceUid?: number;
 }
@@ -46,9 +49,9 @@ export function decodeMimeWord(str: string): string {
       } else if (encoding.toUpperCase() === "Q") {
         return text
           .replace(/_/g, " ")
-          .replace(/=([0-9A-Fa-f]{2})/g, (_: string, hex: string) => {
-            return String.fromCharCode(parseInt(hex, 16));
-          });
+          .replace(/=([0-9A-Fa-f]{2})/g, (_m: string, hex: string) =>
+            String.fromCharCode(parseInt(hex, 16))
+          );
       }
     } catch {
       return text;
@@ -86,40 +89,49 @@ export function parseHeaderBlock(rawHeaders: string): {
     const headerName = line.slice(0, colonIdx).trim().toLowerCase();
     const headerVal = decodeMimeWord(line.slice(colonIdx + 1).trim());
 
-    if (headerName === "subject") subject = headerVal || "No Subject";
-    else if (headerName === "from") sender = headerVal || "Unknown Sender";
-    else if (headerName === "to") recipient = headerVal;
-    else if (headerName === "date") date = headerVal;
-    else if (headerName === "message-id") messageId = headerVal;
+    if (headerName === "subject" && subject === "No Subject") subject = headerVal || "No Subject";
+    else if (headerName === "from" && sender === "Unknown Sender") sender = headerVal || "Unknown Sender";
+    else if (headerName === "to" && !recipient) recipient = headerVal;
+    else if (headerName === "date" && !date) date = headerVal;
+    else if (headerName === "message-id" && !messageId) messageId = headerVal;
   }
 
   return { subject, sender, recipient, date, messageId };
 }
 
+/**
+ * Literal-aware IMAP untagged FETCH parser.
+ * Accurately reads `{N}\r\n` byte slices so parentheses or `A003 OK` inside subjects/bodies cannot truncate payloads.
+ */
 export function parseImapFetchResponses(rawOutput: string): ImapMessageHeader[] {
   const messages: ImapMessageHeader[] = [];
-  const fetchRegex = /\*\s+(\d+)\s+FETCH\s+\(([\s\S]*?)(?=\*\s+\d+\s+FETCH|\r?\nA\d+\s+OK|$)/gi;
+  const fetchStartRegex = /\*\s+(\d+)\s+FETCH\s+\(/gi;
   let match: RegExpExecArray | null;
 
-  while ((match = fetchRegex.exec(rawOutput)) !== null) {
+  while ((match = fetchStartRegex.exec(rawOutput)) !== null) {
     const seq = parseInt(match[1], 10);
-    const bodyPart = match[2];
-    const uidMatch = bodyPart.match(/\bUID\s+(\d+)\b/i);
+    const startIdx = match.index + match[0].length;
+    const windowSlice = rawOutput.slice(startIdx, Math.min(rawOutput.length, startIdx + 131072));
+
+    const uidMatch = windowSlice.match(/\bUID\s+(\d+)\b/i);
     const uid = uidMatch ? parseInt(uidMatch[1], 10) : seq;
 
-    const literalMatch = bodyPart.match(/\{(\d+)\}\r?\n([\s\S]*)/);
-    let headerText = "";
-    if (literalMatch) {
-      headerText = literalMatch[2];
-      const lastParen = headerText.lastIndexOf(")");
-      if (lastParen !== -1) {
-        headerText = headerText.slice(0, lastParen);
-      }
+    const litMatch = windowSlice.match(/\{(\d+)\}\r?\n/);
+    let payloadText = "";
+    if (litMatch && litMatch.index !== undefined) {
+      const byteLen = Math.min(parseInt(litMatch[1], 10), 131072);
+      const litStart = startIdx + litMatch.index + litMatch[0].length;
+      const buf = Buffer.from(rawOutput.slice(litStart, litStart + byteLen + 256), "utf8");
+      payloadText = buf.subarray(0, byteLen).toString("utf8");
     } else {
-      headerText = bodyPart;
+      const endMatch = windowSlice.match(/\)\r?\n(?=\*\s+\d+\s+FETCH|\r?\n?A\d+\s+(?:OK|NO|BAD))/i);
+      payloadText = endMatch && endMatch.index !== undefined ? windowSlice.slice(0, endMatch.index) : windowSlice.slice(0, 8192);
     }
 
-    const parsed = parseHeaderBlock(headerText);
+    const headerEnd = payloadText.search(/\r?\n\r?\n/);
+    const headerBlock = headerEnd !== -1 ? payloadText.slice(0, headerEnd) : payloadText;
+    const parsed = parseHeaderBlock(headerBlock);
+
     messages.push({
       uid,
       subject: parsed.subject,
@@ -127,6 +139,7 @@ export function parseImapFetchResponses(rawOutput: string): ImapMessageHeader[] 
       recipient: parsed.recipient,
       date: parsed.date || new Date().toISOString(),
       messageId: parsed.messageId || `<uid-${uid}@gmail.local>`,
+      rawEmail: payloadText,
     });
   }
 
@@ -143,9 +156,18 @@ export async function testGmailImapConnection(
   const port = 993;
   const timeoutMs = 15000;
 
-  // SSRF guard
-  const cleanEmail = email.trim();
-  const cleanPassword = appPassword.trim();
+  // SSRF & CRLF Command Injection Guards
+  const cleanEmail = (email || "").trim();
+  const cleanPassword = (appPassword || "").trim();
+
+  if (/[\r\n]/.test(cleanEmail) || /[\r\n]/.test(cleanPassword)) {
+    return {
+      success: false,
+      message: "Invalid characters in credentials.",
+      error: "INVALID_CREDENTIALS",
+      step: "LOGIN",
+    };
+  }
 
   if (!cleanEmail || !cleanEmail.includes("@")) {
     return {
@@ -177,7 +199,7 @@ export async function testGmailImapConnection(
     const finish = (result: ImapTestResult) => {
       if (resolved) return;
       resolved = true;
-      if (timer) clearTimeout(timer);
+      clearTimeout(timer);
       try {
         if (socket && !socket.destroyed) {
           socket.end();
@@ -207,9 +229,7 @@ export async function testGmailImapConnection(
           minVersion: "TLSv1.2",
           rejectUnauthorized: true,
         },
-        () => {
-          // Connected with verified TLS certificate
-        }
+        () => {}
       );
 
       socket.setEncoding("utf8");
@@ -217,13 +237,16 @@ export async function testGmailImapConnection(
       socket.on("data", (data: string) => {
         if (currentStep === "FETCH_HEADERS") {
           fetchBuffer += data;
-          if (fetchBuffer.includes("A003 OK") || fetchBuffer.includes("A003 NO") || fetchBuffer.includes("A003 BAD")) {
-            if (fetchBuffer.includes("A003 OK")) {
+          const taggedEnd = fetchBuffer.match(/(?:^|\r\n)A003 (OK|NO|BAD)\b/i);
+          if (taggedEnd) {
+            if (taggedEnd[1].toUpperCase() === "OK") {
               parsedMessages = parseImapFetchResponses(fetchBuffer);
               if (options?.sinceUid && options.sinceUid > 0) {
                 const since = options.sinceUid;
-                parsedMessages = parsedMessages.filter(msg => msg.uid > since);
+                parsedMessages = parsedMessages.filter((msg) => msg.uid > since);
               }
+              const maxToKeep = Math.min(options?.maxMessages || 50, 100);
+              parsedMessages = parsedMessages.slice(0, maxToKeep);
             }
             currentStep = "LOGOUT";
             try {
@@ -233,7 +256,7 @@ export async function testGmailImapConnection(
             }
             finish({
               success: true,
-              message: `Successfully connected to imap.gmail.com:993 and retrieved ${parsedMessages.length} message headers.`,
+              message: `Successfully connected to imap.gmail.com:993 and retrieved ${parsedMessages.length} message(s).`,
               step: "FETCH_HEADERS",
               messages: parsedMessages,
               totalMessages,
@@ -252,7 +275,6 @@ export async function testGmailImapConnection(
 
           if (currentStep === "GREETING") {
             if (trimmed.startsWith("* OK")) {
-              // Greeting received, send LOGIN command
               currentStep = "LOGIN";
               const safeEmail = cleanEmail.replace(/["\\]/g, "\\$&");
               const safePass = cleanPassword.replace(/["\\]/g, "\\$&");
@@ -268,7 +290,6 @@ export async function testGmailImapConnection(
             }
           } else if (currentStep === "LOGIN") {
             if (trimmed.startsWith("A001 OK")) {
-              // Login successful, verify INBOX access
               currentStep = "SELECT_INBOX";
               socket?.write("A002 SELECT INBOX\r\n");
             } else if (trimmed.startsWith("A001 NO") || trimmed.startsWith("A001 BAD")) {
@@ -287,21 +308,24 @@ export async function testGmailImapConnection(
             }
 
             if (trimmed.startsWith("A002 OK")) {
-              // INBOX selected successfully. Check if message headers should be fetched
               if (options?.fetchMessages && totalMessages > 0) {
                 currentStep = "FETCH_HEADERS";
                 fetchBuffer = "";
+                const fetchField =
+                  options.includeBody !== false
+                    ? "BODY.PEEK[]<0.32768>"
+                    : "BODY.PEEK[HEADER.FIELDS (SUBJECT FROM TO DATE MESSAGE-ID)]";
+                const maxToFetch = Math.min(options?.maxMessages || 50, 100);
+
                 if (options.sinceUid && options.sinceUid > 0) {
-                  socket?.write(`A003 UID FETCH ${options.sinceUid + 1}:* (UID RFC822.SIZE BODY.PEEK[HEADER.FIELDS (SUBJECT FROM TO DATE MESSAGE-ID)])\r\n`);
+                  socket?.write(`A003 UID FETCH ${options.sinceUid + 1}:* (UID RFC822.SIZE ${fetchField})\r\n`);
                 } else {
-                  const maxToFetch = Math.min(options?.maxMessages || 50, 100);
                   const startSeq = Math.max(1, totalMessages - maxToFetch + 1);
-                  socket?.write(`A003 FETCH ${startSeq}:${totalMessages} (UID RFC822.SIZE BODY.PEEK[HEADER.FIELDS (SUBJECT FROM TO DATE MESSAGE-ID)])\r\n`);
+                  socket?.write(`A003 FETCH ${startSeq}:${totalMessages} (UID RFC822.SIZE ${fetchField})\r\n`);
                 }
                 return;
               }
 
-              // Normal flow without fetching messages
               currentStep = "LOGOUT";
               try {
                 socket?.write("A003 LOGOUT\r\n");
@@ -330,7 +354,6 @@ export async function testGmailImapConnection(
       });
 
       socket.on("error", (err: Error) => {
-        // Sanitize error message to guarantee no sensitive data is leaked
         const cleanMsg = err.message ? err.message.replace(/[\r\n\t]/g, " ") : "TLS Socket Error";
         finish({
           success: false,

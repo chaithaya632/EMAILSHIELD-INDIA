@@ -11,22 +11,31 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const severity = searchParams.get("severity");
-    const search = searchParams.get("search");
+    const severity = searchParams.get("severity")?.trim();
+    const search = searchParams.get("search")?.trim();
 
     let query = client
       .from("cases")
-      .select("id, case_number, subject, sender, threat_verdict, risk_score, created_at, status")
+      .select("id, case_number, subject, sender, threat_verdict, case_severity, risk_score, created_at, status, assigned_investigator")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(100);
 
-    if (severity) {
-      query = query.ilike("threat_verdict", `%${severity}%`);
+    if (severity && severity.toUpperCase() !== "ALL") {
+      const upperSev = severity.toUpperCase();
+      if (["LOW", "MEDIUM", "HIGH", "CRITICAL"].includes(upperSev)) {
+        query = query.eq("case_severity", upperSev);
+      } else {
+        query = query.ilike("threat_verdict", `%${severity}%`);
+      }
     }
 
     if (search) {
-      query = query.ilike("subject", `%${search}%`);
+      // Strip PostgREST reserved filter characters (commas/parentheses) to prevent filter syntax injection
+      const safeTerm = search.replace(/[(),]/g, " ").trim();
+      if (safeTerm) {
+        query = query.or(`subject.ilike.%${safeTerm}%,sender.ilike.%${safeTerm}%,case_number.ilike.%${safeTerm}%`);
+      }
     }
 
     const { data: cases, error: dbError } = await query;
@@ -40,9 +49,10 @@ export async function GET(request: NextRequest) {
         ...c,
         case_id: c.case_number || c.id,
         verdict: c.threat_verdict || "CLEAN",
+        severity: c.case_severity || "LOW",
       })),
     });
-  } catch (err: any) {
+  } catch {
     return apiError("INTERNAL_ERROR", "Failed to list cases.", 500);
   }
 }

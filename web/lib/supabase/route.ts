@@ -1,24 +1,25 @@
 /**
  * web/lib/supabase/route.ts
  * Request-scoped Supabase client helper specifically designed for API Route Handlers.
- * Handles both HTTP-only cookies and Authorization: Bearer <jwt> headers.
+ * Handles HTTP-only cookies, automatic refresh on expired access tokens, and Authorization: Bearer <jwt> headers.
  */
 
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
-export async function createRouteClient(request?: NextRequest) {
+function getSupabaseConfig() {
+  return {
+    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL || "https://wajnscjisvtdwohdcnnl.supabase.co",
+    supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_wF0aXuO4PUuTso83hvWSZg_3Ltyxz5Y",
+  };
+}
+
+function buildRouteClient(token?: string | null) {
   const cookieStore = cookies();
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://wajnscjisvtdwohdcnnl.supabase.co";
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_wF0aXuO4PUuTso83hvWSZg_3Ltyxz5Y";
+  const { supabaseUrl, supabaseAnonKey } = getSupabaseConfig();
 
-  // Check for Authorization: Bearer <token> header or sb-access-token cookie
-  const authHeader = request?.headers.get("Authorization");
-  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : null;
-  const token = bearerToken || cookieStore.get("sb-access-token")?.value;
-
-  const client = createServerClient(supabaseUrl, supabaseAnonKey, {
+  return createServerClient(supabaseUrl, supabaseAnonKey, {
     global: token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
     cookies: {
       get(name: string) {
@@ -40,20 +41,66 @@ export async function createRouteClient(request?: NextRequest) {
       },
     },
   });
+}
 
-  return client;
+export async function createRouteClient(request?: NextRequest) {
+  const cookieStore = cookies();
+  const authHeader = request?.headers.get("Authorization");
+  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : null;
+  const token = bearerToken || cookieStore.get("sb-access-token")?.value;
+  return buildRouteClient(token);
 }
 
 export async function getAuthenticatedUser(request?: NextRequest) {
   const cookieStore = cookies();
   const authHeader = request?.headers.get("Authorization");
   const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : null;
-  const token = bearerToken || cookieStore.get("sb-access-token")?.value;
+  const accessToken = bearerToken || cookieStore.get("sb-access-token")?.value;
+  const refreshToken = cookieStore.get("sb-refresh-token")?.value;
 
   const client = await createRouteClient(request);
-  const { data: { user }, error } = await client.auth.getUser(token || undefined);
-  if (error || !user) {
-    return { user: null, client, error: error || new Error("Unauthenticated") };
+
+  if (accessToken) {
+    const { data: { user }, error } = await client.auth.getUser(accessToken);
+    if (!error && user) {
+      return { user, client, error: null };
+    }
   }
-  return { user, client, error: null };
+
+  // Fallback 1: check @supabase/ssr managed session cookies
+  const ssrRes = await client.auth.getUser();
+  if (!ssrRes.error && ssrRes.data?.user) {
+    return { user: ssrRes.data.user, client, error: null };
+  }
+
+  // Fallback 2: refresh expired sb-access-token using sb-refresh-token (only for cookie sessions, not explicit bearer header)
+  if (!bearerToken && refreshToken) {
+    const { data: refreshed, error: refErr } = await client.auth.refreshSession({
+      refresh_token: refreshToken,
+    });
+    if (!refErr && refreshed.session && refreshed.user) {
+      try {
+        cookieStore.set("sb-access-token", refreshed.session.access_token, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+          maxAge: refreshed.session.expires_in,
+        });
+        cookieStore.set("sb-refresh-token", refreshed.session.refresh_token, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+          maxAge: 60 * 60 * 24 * 7,
+        });
+      } catch {
+        // ignore if cookies immutable
+      }
+      const refreshedClient = buildRouteClient(refreshed.session.access_token);
+      return { user: refreshed.user, client: refreshedClient, error: null };
+    }
+  }
+
+  return { user: null, client, error: new Error("Unauthenticated") };
 }

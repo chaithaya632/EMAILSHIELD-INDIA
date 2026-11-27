@@ -1,15 +1,33 @@
 /**
  * web/app/api/analyze/route.ts
  * Authoritative Email Forensic Analysis API Endpoint for Single EML Upload, Sample Vectors, and Live Mail Inspection.
- * Evaluates all 11 forensic layers and persists sanitized incident case under caller's RLS.
+ * Evaluates all 11 forensic layers and persists sanitized incident case & indicators under caller's RLS.
  */
 
 import { NextRequest } from "next/server";
 import { getAuthenticatedUser } from "@/lib/supabase/route";
 import { apiSuccess, apiError } from "@/lib/api-response";
 import { analyzeEmailForensics } from "@/lib/forensic-engine";
+import { persistCaseWithIndicators } from "@/lib/case-helpers";
 
-export const maxDuration = 30; // 30s timeout
+export const maxDuration = 30;
+
+function getSampleFallback(sampleId: string): string {
+  const now = new Date().toUTCString();
+  if (sampleId.includes("upi") || sampleId.includes("indian")) {
+    return `From: billing.alerts@mahavitaran-notice.co.in\nTo: customer@mumbai-residence.in\nSubject: ELECTRICITY BILL NOTICE: Power Disconnection by 9:30 PM Tonight\nDate: ${now}\nReturn-Path: <bounce@mahavitaran-notice.co.in>\nAuthentication-Results: spf=softfail smtp.mailfrom=mahavitaran-notice.co.in; dkim=fail; dmarc=fail\nReceived: from relay-1.mahavitaran-notice.co.in ([45.154.255.88]) by mx.google.com with ESMTPS; ${now}\n\nDear Consumer,\nYour electricity will be disconnected tonight at 9:30 PM. Pay overdue amount immediately to UPI: mahavitaran.recovery@okhdfcbank or electricity.billdesk@paytm. NEFT to IFSC: SBIN0001234 A/C: 987654321098.`;
+  }
+  if (sampleId.includes("quishing")) {
+    return `From: "Accounts Payable" <billing@qr-invoice-verify.top>\nTo: finance@enterprise.in\nSubject: Urgent: Scan QR Code to Confirm Vendor Payment Invoice #8842\nDate: ${now}\nReturn-Path: <bounce@qr-invoice-verify.top>\nAuthentication-Results: spf=fail; dkim=none; dmarc=fail\nReceived: from tor-exit.anon ([185.220.101.5]) by mx.google.com with ESMTPS; ${now}\nContent-Type: text/html; charset="utf-8"\n\n<p>Please scan the QR code attached below to complete KYC payment verification within 24 hours.</p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" />`;
+  }
+  if (sampleId.includes("malware")) {
+    return `From: "Traffic E-Challan Alert" <notice@echallan-parivahan-update.xyz>\nTo: citizen@india.in\nSubject: Pending Traffic E-Challan Notice - Download Receipt APK\nDate: ${now}\nReturn-Path: <mailer@echallan-parivahan-update.xyz>\nAuthentication-Results: spf=fail; dkim=fail; dmarc=fail\nReceived: from c2-relay.net ([194.165.16.11]) by mx.google.com with ESMTPS; ${now}\nContent-Type: multipart/mixed; boundary="BOUNDARY123"\n\n--BOUNDARY123\nContent-Type: text/plain\n\nDownload and install the attached e-challan penalty document to avoid court summons.\n\n--BOUNDARY123\nContent-Disposition: attachment; filename="EChallan_Receipt_2026.apk"\n\nTVqQAAMAAAAEAAAA//8AALgAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n--BOUNDARY123--`;
+  }
+  if (sampleId.includes("clean")) {
+    return `From: alerts@icicibank.com\nTo: user@verified-customer.in\nSubject: Monthly Account Statement Available\nDate: ${now}\nReturn-Path: <alerts@icicibank.com>\nAuthentication-Results: spf=pass smtp.mailfrom=icicibank.com; dkim=pass header.d=icicibank.com; dmarc=pass\nReceived: from mail.icicibank.com ([203.199.198.1]) by mx.google.com with ESMTPS; ${now}\n\nDear Customer,\nYour electronic monthly statement is ready for download in your NetBanking portal.`;
+  }
+  return `From: "PayPal Security Alert" <service@paypa1-security-verification.com>\nTo: target@victim.org\nSubject: Urgent: Verify Account Suspended within 24 hours\nDate: ${now}\nReturn-Path: <bounce@unaligned-attacker.com>\nAuthentication-Results: spf=pass (sender IP is 185.220.101.5) smtp.mailfrom=unaligned-attacker.com; dkim=pass header.d=unaligned-attacker.com\nReceived: from evil-mta.net ([185.220.101.5]) by mx.google.com with ESMTPS; ${now}\n\nDear Customer,\nYour PayPal account will be suspended within 24 hours. Complete verification immediately at http://paypal-account-verification-alert.top/auth/verify or send fee via UPI: security.verify@oksbi.`;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -36,18 +54,23 @@ export async function POST(request: NextRequest) {
         return apiError("PAYLOAD_TOO_LARGE", "File size exceeds 10MB maximum limit.", 413);
       }
 
-      // Check for > 4.5MB serverless boundary
+      // Serverless payload boundary check (> 4.5MB)
       if (file.size > 4.5 * 1024 * 1024) {
         return apiSuccess({
           requires_storage_upload: true,
-          message: "File exceeds 4.5MB direct API limit. Use presigned Supabase Storage upload.",
+          message: "File exceeds 4.5MB direct API limit. Split or strip oversized attachments below 4.5MB for serverless inspection.",
           max_direct_size: 4.5 * 1024 * 1024,
         });
       }
 
       emailRaw = await file.text();
     } else {
-      const body = await request.json().catch(() => ({}));
+      let body: Record<string, any> = {};
+      try {
+        body = await request.json();
+      } catch {
+        return apiError("BAD_REQUEST", "Invalid JSON payload.", 400);
+      }
 
       if (body.sample_id) {
         sourceMode = "SAMPLE";
@@ -77,70 +100,38 @@ export async function POST(request: NextRequest) {
             }
           }
         } catch {
-          // In serverless without fs access, fallback below
+          // Fallback below
         }
 
         if (!emailRaw) {
-          if (sampleId.includes("upi") || sampleId.includes("indian")) {
-            emailRaw = `From: billing.alerts@mahavitaran-notice.co.in\nTo: customer@mumbai-residence.in\nSubject: ELECTRICITY BILL NOTICE: Power Disconnection by 9:30 PM Tonight\nDate: ${new Date().toUTCString()}\nReturn-Path: <bounce@mahavitaran-notice.co.in>\nAuthentication-Results: spf=softfail smtp.mailfrom=mahavitaran-notice.co.in; dkim=fail; dmarc=fail\n\nDear Consumer,\nYour electricity will be disconnected tonight. Pay overdue amount to UPI: mahavitaran.recovery@okhdfcbank or electricity.billdesk@paytm. NEFT to IFSC: SBIN0001234 A/C: 987654321098.`;
-          } else if (sampleId.includes("clean")) {
-            emailRaw = `From: alerts@icicibank.com\nTo: user@verified-customer.in\nSubject: Monthly Account Statement Available\nDate: ${new Date().toUTCString()}\nReturn-Path: <alerts@icicibank.com>\nAuthentication-Results: spf=pass smtp.mailfrom=icicibank.com; dkim=pass header.d=icicibank.com; dmarc=pass\nReceived: from mail.icicibank.com ([203.199.198.1]) by mx.google.com with ESMTPS;\n\nDear Customer,\nYour electronic monthly statement is ready for download in your NetBanking portal.`;
-          } else {
-            emailRaw = `From: "PayPal Security Alert" <service@paypa1-security-verification.com>\nTo: target@victim.org\nSubject: Urgent: Verify Account Suspended within 24 hours\nDate: ${new Date().toUTCString()}\nReturn-Path: <bounce@unaligned-attacker.com>\nAuthentication-Results: spf=pass (sender IP is 185.220.101.5) smtp.mailfrom=unaligned-attacker.com; dkim=pass header.d=unaligned-attacker.com\nReceived: from evil-mta.net ([185.220.101.5]) by mx.google.com with ESMTPS;\n\nDear Customer,\nYour State Bank / PayPal account will be suspended within 24 hours. Please complete KYC verification immediately.\nDeposit fee to UPI: security.verify@oksbi\nVisit: http://login-secure-paypa1-portal.com/auth/verify`;
-          }
+          emailRaw = getSampleFallback(sampleId);
         }
       } else if (body.message_uid) {
         sourceMode = "LIVE_MAIL";
         liveMessageUid = String(body.message_uid);
 
-        // Fetch authorized live mail event under RLS from sentinel_events or cases
-        let ev: any = null;
-
-        let evQuery = client
-          .from("sentinel_events")
+        const { data: c } = await client
+          .from("cases")
           .select("*")
           .eq("user_id", user.id)
-          .eq("message_uid", liveMessageUid);
+          .or(`case_number.eq.LIVE-${liveMessageUid},case_number.eq.${liveMessageUid}`)
+          .limit(1)
+          .maybeSingle();
 
-        if (body.mailbox_id) {
-          evQuery = evQuery.eq("mailbox_id", body.mailbox_id);
-        }
-
-        const evRes = await evQuery.maybeSingle();
-        if (evRes.data) {
-          ev = evRes.data;
-        } else {
-          // Fallback to cases table
-          const { data: c } = await client
-            .from("cases")
-            .select("*")
-            .eq("user_id", user.id)
-            .or(`case_number.eq.LIVE-${liveMessageUid},case_number.eq.${liveMessageUid}`)
-            .limit(1)
-            .maybeSingle();
-
-          if (c) {
-            const raw = c.raw_json || {};
-            ev = {
-              sender: c.sender || raw.sender,
-              subject: c.subject || raw.subject,
-              created_at: raw.date || c.created_at,
-              raw_email: raw.raw_email || raw.headers_text,
-            };
-          }
-        }
-
-        if (!ev) {
+        if (!c) {
           return apiError("NOT_FOUND", "Live mail message not found or unauthorized.", 404);
         }
 
+        const raw = c.raw_json || {};
         emailRaw =
-          ev.raw_email ||
-          `From: ${ev.sender || "unknown@mail.com"}\nTo: ${user.email || "soc@emailshield.in"}\nSubject: ${ev.subject || "Live Message"}\nDate: ${ev.created_at || new Date().toUTCString()}\nMessage-ID: <live-${liveMessageUid}@emailshield.in>\nAuthentication-Results: spf=pass; dkim=pass; dmarc=pass\nReceived: from mail-relay.google.com ([209.85.220.41]) by mx.google.com with ESMTPS;\n\nLive Monitored Email UID ${liveMessageUid}.`;
+          raw.raw_email ||
+          raw.headers_text ||
+          `From: ${c.sender || raw.sender || "unknown@mail.com"}\nTo: ${user.email || "soc@emailshield.in"}\nSubject: ${c.subject || raw.subject || "Live Message"}\nDate: ${raw.date || c.created_at || new Date().toUTCString()}\nMessage-ID: <live-${liveMessageUid}@emailshield.in>\n\n${raw.body_preview || `Live Monitored Email UID ${liveMessageUid}.`}`;
       } else if (body.email_text) {
+        sourceMode = "PASTE";
         emailRaw = String(body.email_text);
       } else {
-        return apiError("INVALID_EMAIL", "Provide file, sample_id, message_uid, or email_text.", 400);
+        return apiError("VALIDATION_ERROR", "Provide file, sample_id, message_uid, or email_text.", 400);
       }
     }
 
@@ -148,38 +139,16 @@ export async function POST(request: NextRequest) {
       return apiError("INVALID_EMAIL", "Email content is empty.", 422);
     }
 
-    // Execute complete forensic analysis matching EMAILSHIELD architecture
     const forensic = await analyzeEmailForensics(emailRaw, {
       uid: liveMessageUid || undefined,
       sourceMode,
     });
 
-    // Sanitize and persist case payload under caller's RLS
-    const caseRecord = {
-      case_number: forensic.case_id,
-      user_id: user.id,
-      subject: forensic.subject || "No Subject",
-      sender: forensic.sender || "Unknown",
-      threat_verdict: forensic.threat_verdict,
-      risk_score: String(forensic.risk_score),
-      case_severity: forensic.case_severity,
-      sha256: forensic.sha256,
-      created_at: new Date().toISOString(),
-      status: "Open",
-      assigned_investigator: "Sentinel Forensic Engine",
-      analyst_notes: forensic.plain_language_summary,
-      raw_json: {
-        ...forensic,
-        source_mode: sourceMode,
-        live_message_uid: liveMessageUid,
-      },
-    };
-
-    try {
-      await client.from("cases").insert(caseRecord);
-    } catch {
-      // Non-fatal if case table constraint or logging issue
-    }
+    await persistCaseWithIndicators(client, user.id, forensic, {
+      source_mode: sourceMode,
+      live_message_uid: liveMessageUid,
+      raw_email: emailRaw,
+    });
 
     return apiSuccess(forensic);
   } catch (err: any) {

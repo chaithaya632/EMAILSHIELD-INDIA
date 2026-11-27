@@ -9,30 +9,37 @@ import { NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { createRouteClient } from "@/lib/supabase/route";
 import { apiSuccess, apiError } from "@/lib/api-response";
+import { parseJsonBody } from "@/lib/case-helpers";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { fullName, email, password, confirmPassword } = body;
+    const parsed = await parseJsonBody<{
+      fullName?: string;
+      email?: string;
+      password?: string;
+      confirmPassword?: string;
+    }>(request);
 
-    // Validate email
+    if (!parsed.ok) {
+      return apiError("BAD_REQUEST", "Invalid JSON payload.", 400);
+    }
+
+    const { fullName, email, password, confirmPassword } = parsed.data;
+
     if (!email || typeof email !== "string" || !EMAIL_REGEX.test(email.trim())) {
       return apiError("INVALID_EMAIL", "Enter a valid email address.", 400);
     }
 
-    // Validate password presence
     if (!password || typeof password !== "string" || password.length === 0) {
       return apiError("INVALID_PASSWORD", "Password is required.", 400);
     }
 
-    // Validate confirm password presence
     if (!confirmPassword || typeof confirmPassword !== "string") {
       return apiError("INVALID_PASSWORD", "Confirm password is required.", 400);
     }
 
-    // Check passwords match
     if (password !== confirmPassword) {
       return apiError("PASSWORD_MISMATCH", "Passwords do not match.", 400);
     }
@@ -75,7 +82,6 @@ export async function POST(request: NextRequest) {
     const cookieStore = cookies();
     const sessionCreated = Boolean(data.session);
 
-    // If session returned (email confirmation disabled or auto-confirmed), establish HTTP-only session
     if (data.session) {
       cookieStore.set("sb-access-token", data.session.access_token, {
         httpOnly: true,
@@ -92,7 +98,6 @@ export async function POST(request: NextRequest) {
         maxAge: 60 * 60 * 24 * 7,
       });
 
-      // Safely initialize profile under user's RLS
       try {
         await supabase.from("profiles").upsert({
           id: data.user.id,
