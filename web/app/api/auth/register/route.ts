@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
       return apiError("REGISTRATION_FAILED", "Unable to create your account right now. Please try again.", 400);
     }
 
-    const cookieStore = cookies();
+    const cookieStore = await cookies();
     const sessionCreated = Boolean(data.session);
 
     if (data.session) {

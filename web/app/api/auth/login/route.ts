@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
       return apiError("UNAUTHENTICATED", error?.message || "Invalid login credentials.", 401);
     }
 
-    const cookieStore = cookies();
+    const cookieStore = await cookies();
     cookieStore.set("sb-access-token", data.session.access_token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",

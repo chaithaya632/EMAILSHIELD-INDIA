@@ -7,13 +7,13 @@ const VALID_STATUSES = ["Open", "In Progress", "Resolved", "Closed"] as const;
 
 function buildScopedCaseQuery(client: any, userId: string, caseId: string) {
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(caseId);
-  let query = client.from("cases").select("*").eq("user_id", userId);
+  const query = client.from("cases").select("*").eq("user_id", userId);
   return isUuid ? query.eq("id", caseId) : query.eq("case_number", caseId);
 }
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { user, client, error } = await getAuthenticatedUser(request);
@@ -22,7 +22,8 @@ export async function GET(
       return apiError("UNAUTHENTICATED", "Authentication required.", 401);
     }
 
-    const { data: caseRec, error: dbError } = await buildScopedCaseQuery(client, user.id, params.id).maybeSingle();
+    const { id: caseId } = await params;
+    const { data: caseRec, error: dbError } = await buildScopedCaseQuery(client, user.id, caseId).maybeSingle();
 
     if (dbError || !caseRec) {
       return apiError("NOT_FOUND", "Case not found or unauthorized.", 404);
@@ -42,7 +43,7 @@ export async function GET(
 
 export async function PATCH(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { user, client, error } = await getAuthenticatedUser(request);
@@ -56,6 +57,7 @@ export async function PATCH(
       return apiError("BAD_REQUEST", "Invalid JSON payload.", 400);
     }
 
+    const { id: caseId } = await params;
     const updates: Record<string, any> = { updated_at: new Date().toISOString() };
     const { status, analyst_notes, assigned_investigator } = parsed.data;
 
@@ -74,9 +76,9 @@ export async function PATCH(
       updates.assigned_investigator = assigned_investigator.trim().slice(0, 120);
     }
 
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.id);
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(caseId);
     let updateQuery = client.from("cases").update(updates).eq("user_id", user.id);
-    updateQuery = isUuid ? updateQuery.eq("id", params.id) : updateQuery.eq("case_number", params.id);
+    updateQuery = isUuid ? updateQuery.eq("id", caseId) : updateQuery.eq("case_number", caseId);
 
     const { data: updated, error: updErr } = await updateQuery.select("*").maybeSingle();
 
@@ -101,7 +103,7 @@ export async function PATCH(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { user, client, error } = await getAuthenticatedUser(request);
@@ -110,9 +112,10 @@ export async function DELETE(
       return apiError("UNAUTHENTICATED", "Authentication required.", 401);
     }
 
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.id);
+    const { id: caseId } = await params;
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(caseId);
     let delQuery = client.from("cases").delete().eq("user_id", user.id);
-    delQuery = isUuid ? delQuery.eq("id", params.id) : delQuery.eq("case_number", params.id);
+    delQuery = isUuid ? delQuery.eq("id", caseId) : delQuery.eq("case_number", caseId);
 
     const { error: delErr } = await delQuery;
     if (delErr) {

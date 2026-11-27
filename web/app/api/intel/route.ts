@@ -119,7 +119,10 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url);
-    const rawQuery = searchParams.get("query")?.trim() || searchParams.get("indicator")?.trim();
+    const rawQuery =
+      searchParams.get("query")?.trim() ||
+      searchParams.get("indicator")?.trim() ||
+      searchParams.get("q")?.trim();
     const explicitType = searchParams.get("type")?.trim().toLowerCase();
 
     if (!rawQuery) {

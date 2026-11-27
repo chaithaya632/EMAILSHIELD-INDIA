@@ -10,7 +10,7 @@ import { analyzeEmailForensics } from "@/lib/forensic-engine";
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { uid: string } }
+  { params }: { params: Promise<{ uid: string }> }
 ) {
   try {
     const { user, client, error } = await getAuthenticatedUser(request);
@@ -19,7 +19,7 @@ export async function GET(
       return apiError("UNAUTHENTICATED", "Authentication required to inspect live mail.", 401);
     }
 
-    const uid = params.uid;
+    const { uid } = await params;
     if (!uid) {
       return apiError("BAD_REQUEST", "Message UID is required.", 400);
     }

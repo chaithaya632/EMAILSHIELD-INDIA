@@ -15,8 +15,8 @@ function getSupabaseConfig() {
   };
 }
 
-function buildRouteClient(token?: string | null) {
-  const cookieStore = cookies();
+async function buildRouteClient(token?: string | null) {
+  const cookieStore = await cookies();
   const { supabaseUrl, supabaseAnonKey } = getSupabaseConfig();
 
   return createServerClient(supabaseUrl, supabaseAnonKey, {
@@ -44,15 +44,15 @@ function buildRouteClient(token?: string | null) {
 }
 
 export async function createRouteClient(request?: NextRequest) {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const authHeader = request?.headers.get("Authorization");
   const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : null;
   const token = bearerToken || cookieStore.get("sb-access-token")?.value;
-  return buildRouteClient(token);
+  return await buildRouteClient(token);
 }
 
 export async function getAuthenticatedUser(request?: NextRequest) {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   const authHeader = request?.headers.get("Authorization");
   const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.substring(7).trim() : null;
   const accessToken = bearerToken || cookieStore.get("sb-access-token")?.value;
@@ -97,7 +97,7 @@ export async function getAuthenticatedUser(request?: NextRequest) {
       } catch {
         // ignore if cookies immutable
       }
-      const refreshedClient = buildRouteClient(refreshed.session.access_token);
+      const refreshedClient = await buildRouteClient(refreshed.session.access_token);
       return { user: refreshed.user, client: refreshedClient, error: null };
     }
   }

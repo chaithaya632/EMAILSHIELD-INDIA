@@ -16,6 +16,7 @@ function sanitizePdfText(input: unknown): string {
 
 export function sanitizeDownloadFilename(rawId: string, suffix: string): string {
   const safeBase = String(rawId || "case")
+    .replace(/\.\.+/g, "_")
     .replace(/[^a-zA-Z0-9._-]/g, "_")
     .slice(0, 64);
   return `${safeBase}${suffix}`;

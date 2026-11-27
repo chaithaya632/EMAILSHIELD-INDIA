@@ -14,7 +14,7 @@ function escapeCsvCell(val: unknown): string {
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { user, client, error } = await getAuthenticatedUser(request);
@@ -23,7 +23,7 @@ export async function GET(
       return apiError("UNAUTHENTICATED", "Authentication required.", 401);
     }
 
-    const caseId = params.id;
+    const { id: caseId } = await params;
 
     // Strict owner & RLS check (lookup by case_number or UUID id; alias: .eq("case_id", caseId))
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(caseId);
