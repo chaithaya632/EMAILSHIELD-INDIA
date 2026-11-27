@@ -71,7 +71,7 @@ export async function GET(
     }
 
     // Run the authoritative forensic engine
-    const forensic = analyzeEmailForensics(rawEmail, {
+    const forensic = await analyzeEmailForensics(rawEmail, {
       uid,
       sourceMode: "LIVE_MAIL",
     });
