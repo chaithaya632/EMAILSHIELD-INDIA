@@ -257,3 +257,85 @@ def test_sql_migration_and_worker_enforce_least_privilege_boundaries():
     with open(sync_path, "r", encoding="utf-8") as fh:
         sync_text = fh.read()
     assert "service_role" not in sync_text.lower()
+
+
+def test_worker_annotations_resolvable_without_pep649():
+    """Ensure eager Python 3.12/3.13 annotation evaluation cannot raise NameError."""
+    import ast
+    import builtins
+    import pathlib
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    missing = []
+
+    def _collect_defined(body):
+        names = set(dir(builtins)) | {"Self"}
+        for node in body:
+            if isinstance(node, ast.Import):
+                names.update(a.asname or a.name.split(".")[0] for a in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                names.update(a.asname or a.name for a in node.names if a.name != "*")
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                names.add(node.name)
+            elif isinstance(node, ast.Assign):
+                names.update(t.id for t in node.targets if isinstance(t, ast.Name))
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+                names.add(node.target.id)
+            elif isinstance(node, ast.Try):
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Import):
+                        names.update(a.asname or a.name.split(".")[0] for a in sub.names)
+                    elif isinstance(sub, ast.ImportFrom):
+                        names.update(a.asname or a.name for a in sub.names if a.name != "*")
+                    elif isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        names.add(sub.name)
+                    elif isinstance(sub, ast.Assign):
+                        names.update(t.id for t in sub.targets if isinstance(t, ast.Name))
+        return names
+
+    for folder in ("worker", "core"):
+        for path in sorted((root / folder).glob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
+            has_future = any(
+                isinstance(n, ast.ImportFrom) and n.module == "__future__"
+                and any(a.name == "annotations" for a in n.names)
+                for n in tree.body
+            )
+            if has_future:
+                continue
+
+            defined = _collect_defined(tree.body)
+
+            def _check(expr, scope_names):
+                if expr is None or (isinstance(expr, ast.Constant) and isinstance(expr.value, str)):
+                    return
+                if isinstance(expr, ast.Name) and isinstance(expr.ctx, ast.Load):
+                    if expr.id not in scope_names:
+                        missing.append((f"{folder}/{path.name}", expr.lineno, expr.id))
+                    return
+                for child in ast.iter_child_nodes(expr):
+                    _check(child, scope_names)
+
+            def _check_fn(fn_node, scope_names):
+                _check(fn_node.returns, scope_names)
+                for arg in fn_node.args.posonlyargs + fn_node.args.args + fn_node.args.kwonlyargs:
+                    _check(arg.annotation, scope_names)
+                _check(fn_node.args.vararg.annotation if fn_node.args.vararg else None, scope_names)
+                _check(fn_node.args.kwarg.annotation if fn_node.args.kwarg else None, scope_names)
+
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef):
+                    cls_names = defined | {node.name}
+                    for item in node.body:
+                        if isinstance(item, ast.AnnAssign):
+                            if isinstance(item.target, ast.Name):
+                                cls_names.add(item.target.id)
+                            _check(item.annotation, cls_names)
+                        elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                            _check_fn(item, cls_names)
+                elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    _check_fn(node, defined)
+                elif isinstance(node, ast.AnnAssign):
+                    _check(node.annotation, defined)
+
+    assert not missing, f"Undefined eager annotations: {missing}"
