@@ -16,12 +16,11 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           LIVE_APP_URL: ${{ secrets.LIVE_APP_URL }}
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "SUPABASE_URL / SUPABASE_ANON_KEY secrets are not configured; skipping ping."
-            exit 0
-          fi
+          SUPABASE_URL="${SUPABASE_URL:-https://wajnscjisvtdwohdcnnl.supabase.co}"
+          SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY:-sb_publishable_wF0aXuO4PUuTso83hvWSZg_3Ltyxz5Y}"
+          LIVE_APP_URL="${LIVE_APP_URL:-https://emailshield-india.vercel.app}"
 
-          # Ping Auth health endpoint and PostgREST OpenAPI schema using anon key (no service_role)
+          # Ping Auth health endpoint and PostgREST OpenAPI schema using public publishable anon key (no service_role)
           curl -fsS -o /dev/null -w "Auth HTTP %{http_code}\n" \
             -H "apikey: $SUPABASE_ANON_KEY" \
             "$SUPABASE_URL/auth/v1/health"
@@ -31,7 +30,5 @@ jobs:
             -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
             "$SUPABASE_URL/rest/v1/"
 
-          if [ -n "$LIVE_APP_URL" ]; then
-            curl -fsS -o /dev/null -w "Web Health HTTP %{http_code}\n" \
-              "$LIVE_APP_URL/api/health" || true
-          fi
+          curl -fsS -o /dev/null -w "Web Health HTTP %{http_code}\n" \
+            "$LIVE_APP_URL/api/health" || true
