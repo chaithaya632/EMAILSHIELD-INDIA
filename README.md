@@ -4,6 +4,8 @@
 
 **Smart India Hackathon 2026 — SIH26106**
 
+**Live SOC Console:** https://emailshield-india.vercel.app
+
 EMAILSHIELD INDIA is an evidence-aware email investigation platform designed for authorized SOC analysts, cybercrime investigators, institutional security teams, and security researchers. 
 
 Instead of just predicting if an email is phishing, it builds a complete investigation, including:
