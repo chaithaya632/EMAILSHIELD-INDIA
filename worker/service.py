@@ -121,6 +121,7 @@ class WorkerService:
         self.state = DaemonState.STOPPED
         self._should_stop = False
         self._iteration_count = 0
+        self._last_poll_result: Optional[Dict[str, Any]] = None
 
     @property
     def is_running(self) -> bool:
@@ -307,6 +308,7 @@ class WorkerService:
                         forensic_agent=forensic
                     )
                     res = poller.poll()
+                    self._last_poll_result = res
                     logger.info(
                         "Production poll executed: status=%s, processed=%d",
                         res.get("status"), res.get("processed_count", 0)
@@ -385,15 +387,15 @@ class WorkerService:
         return self.health_monitor.get_status()
 
     @classmethod
-    def poll_once(cls, config: Optional[WorkerConfig] = None) -> dict:
+    def poll_once(cls, config: Optional[WorkerConfig] = None, db_client: Optional[Any] = None) -> dict:
         """Execute exactly one poll cycle and exit.
 
-        Designed for scheduled/ephemeral invocation (e.g. cron, Cloud Run Jobs).
+        Designed for scheduled/ephemeral invocation (e.g. cron, GitHub Actions).
         Uses the same config, credential, IMAP, forensic, and checkpoint logic
         as the persistent worker — no code duplication.
 
         Returns:
-            dict with 'status' and 'step_result' keys.
+            dict with 'status', 'step_result', 'worker_id', 'poll_status', 'processed_count'.
         """
         if config is None:
             config = WorkerConfig.from_env()
@@ -412,22 +414,83 @@ class WorkerService:
             if config.worker_id is None:
                 config.worker_id = uuid.uuid4()
 
-        service = cls(config=config)
+        service = cls(config=config, db_client=db_client)
         service.start()
         try:
             result = service.step()
-            return {"status": "completed", "step_result": result}
+            poll_res = service._last_poll_result if isinstance(service._last_poll_result, dict) else {}
+            return {
+                "status": "completed",
+                "step_result": result,
+                "worker_id": str(config.worker_id),
+                "poll_status": poll_res.get("status"),
+                "processed_count": int(poll_res.get("processed_count") or 0),
+            }
         except Exception as err:
             logger.error("poll_once encountered error: %s", err)
-            return {"status": "error", "error": str(err)}
+            return {"status": "error", "worker_id": str(config.worker_id), "error": str(err)}
         finally:
             service.stop()
+
+    @classmethod
+    def poll_all_active(cls, config: Optional[WorkerConfig] = None, db_client: Optional[Any] = None) -> dict:
+        """Discovers all active RUNNING workers/mailboxes and executes one bounded poll each."""
+        from dataclasses import replace
+
+        base_config = config or WorkerConfig.from_env()
+        owns_db = db_client is None
+        active_db = db_client or (WorkerDBClient(base_config) if base_config.db_url else LocalWorkerDBClient())
+
+        try:
+            active_db.connect()
+            workers = active_db.list_active_workers() if hasattr(active_db, "list_active_workers") else []
+            if not workers and base_config.worker_id is not None:
+                workers = [{"worker_id": str(base_config.worker_id)}]
+
+            results = []
+            for entry in workers:
+                try:
+                    w_uuid = uuid.UUID(str(entry["worker_id"]))
+                except Exception:
+                    continue
+                worker_cfg = replace(base_config, worker_id=w_uuid)
+                results.append(cls.poll_once(worker_cfg, db_client=active_db))
+
+            return {
+                "status": "completed",
+                "workers_polled": len(results),
+                "results": results,
+            }
+        except Exception as err:
+            logger.error("poll_all_active encountered error: %s", err)
+            return {"status": "error", "error": str(err), "workers_polled": 0, "results": []}
+        finally:
+            if owns_db:
+                try:
+                    active_db.close()
+                except Exception:
+                    pass
 
     @classmethod
     def run_cli(cls) -> None:
         """CLI entrypoint for running the worker service."""
         try:
             config = WorkerConfig.from_env()
+
+            if "--cron" in sys.argv:
+                res = cls.poll_all_active(config)
+                print(json.dumps(res))
+                if res.get("status") == "error":
+                    sys.exit(1)
+                return
+
+            if "--once" in sys.argv and config.worker_id is None and config.db_url:
+                res = cls.poll_all_active(config)
+                print(json.dumps(res))
+                if res.get("status") == "error":
+                    sys.exit(1)
+                return
+
             if config.worker_id is None:
                 proj_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
                 wid_path = os.path.join(proj_root, "data", "local", "sentinel_worker_id.txt")
@@ -459,6 +522,8 @@ class WorkerService:
             if "--once" in sys.argv:
                 res = cls.poll_once(config)
                 print(json.dumps(res))
+                if res.get("status") == "error":
+                    sys.exit(1)
                 return
 
             service = cls(config)

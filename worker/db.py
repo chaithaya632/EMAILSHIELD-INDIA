@@ -228,6 +228,122 @@ class WorkerDBClient:
                 row = cur.fetchone()
                 return row["result"] if row and row.get("result") else {"success": False, "reason": "empty_result"}
 
+    def list_active_workers(self) -> list:
+        """Calls public.rpc_list_active_workers() returning active worker/mailbox items."""
+        with self._lock:
+            if not self._conn or self._conn.closed:
+                self.connect()
+            with self._conn.cursor() as cur:
+                cur.execute("SELECT public.rpc_list_active_workers() AS result;")
+                row = cur.fetchone()
+                res = row["result"] if row and row.get("result") else {}
+                return res.get("workers", []) if res.get("success") else []
+
+    def get_leased_mailbox_checkpoint(
+        self,
+        worker_id: uuid.UUID,
+        lease_token: str,
+        folder_name: str = "INBOX",
+    ) -> Dict[str, Any]:
+        """Calls public.rpc_get_leased_mailbox_checkpoint(...) under active lease."""
+        with self._lock:
+            if not self._conn or self._conn.closed:
+                self.connect()
+            with self._conn.cursor() as cur:
+                cur.execute(
+                    "SELECT public.rpc_get_leased_mailbox_checkpoint(%s, %s, %s) AS result;",
+                    (str(worker_id), str(lease_token), str(folder_name or "INBOX"))
+                )
+                row = cur.fetchone()
+                return row["result"] if row and row.get("result") else {"success": False}
+
+    def save_leased_live_case(
+        self,
+        worker_id: uuid.UUID,
+        lease_token: str,
+        case_payload: Dict[str, Any],
+        indicators_payload: Optional[list] = None,
+    ) -> Dict[str, Any]:
+        """Calls public.rpc_save_leased_live_case(...) to persist deduplicated case + indicators."""
+        with self._lock:
+            if not self._conn or self._conn.closed:
+                self.connect()
+            with self._conn.cursor() as cur:
+                cur.execute(
+                    "SELECT public.rpc_save_leased_live_case(%s, %s, %s::jsonb, %s::jsonb) AS result;",
+                    (
+                        str(worker_id),
+                        str(lease_token),
+                        json.dumps(case_payload),
+                        json.dumps(indicators_payload or []),
+                    )
+                )
+                row = cur.fetchone()
+                return row["result"] if row and row.get("result") else {"success": False}
+
+    def advance_leased_checkpoint(
+        self,
+        worker_id: uuid.UUID,
+        lease_token: str,
+        mailbox_id: uuid.UUID,
+        last_processed_uid: int,
+        last_processed_msg_id: Optional[str] = None,
+        folder_name: str = "INBOX",
+        uid_validity: int = 0,
+        error_message: Optional[str] = None,
+    ) -> bool:
+        """Calls public.rpc_advance_leased_checkpoint(...) monotonically."""
+        with self._lock:
+            if not self._conn or self._conn.closed:
+                self.connect()
+            with self._conn.cursor() as cur:
+                cur.execute(
+                    "SELECT public.rpc_advance_leased_checkpoint(%s, %s, %s, %s, %s, now(), %s, %s, %s) AS ok;",
+                    (
+                        str(worker_id),
+                        str(lease_token),
+                        str(mailbox_id),
+                        int(last_processed_uid),
+                        last_processed_msg_id,
+                        str(folder_name or "INBOX"),
+                        int(uid_validity or 0),
+                        error_message,
+                    )
+                )
+                row = cur.fetchone()
+                return bool(row["ok"]) if row else False
+
+    def fetch_leased_alert_targets(self, worker_id: uuid.UUID, lease_token: str) -> Dict[str, Any]:
+        """Calls public.rpc_fetch_leased_alert_targets(...) under active lease."""
+        with self._lock:
+            if not self._conn or self._conn.closed:
+                self.connect()
+            with self._conn.cursor() as cur:
+                cur.execute(
+                    "SELECT public.rpc_fetch_leased_alert_targets(%s, %s) AS result;",
+                    (str(worker_id), str(lease_token))
+                )
+                row = cur.fetchone()
+                return row["result"] if row and row.get("result") else {"success": False, "alerts": []}
+
+    def record_leased_alert_dispatch(
+        self,
+        worker_id: uuid.UUID,
+        lease_token: str,
+        alert_id: uuid.UUID,
+    ) -> bool:
+        """Calls public.rpc_record_leased_alert_dispatch(...) under active lease."""
+        with self._lock:
+            if not self._conn or self._conn.closed:
+                self.connect()
+            with self._conn.cursor() as cur:
+                cur.execute(
+                    "SELECT public.rpc_record_leased_alert_dispatch(%s, %s, %s) AS ok;",
+                    (str(worker_id), str(lease_token), str(alert_id))
+                )
+                row = cur.fetchone()
+                return bool(row["ok"]) if row else False
+
 
 class MockWorkerDBClient:
     """
@@ -245,6 +361,9 @@ class MockWorkerDBClient:
         self.workers: Dict[str, Dict[str, Any]] = {}
         self.mailboxes: Dict[str, Dict[str, Any]] = {}
         self.checkpoints: Dict[str, Dict[str, Any]] = {}
+        self.cases: Dict[str, Dict[str, Any]] = {}
+        self.indicators: list = []
+        self.alerts: Dict[str, Dict[str, Any]] = {}
         self.is_connected = False
         self.has_direct_table_access = False
 
@@ -512,6 +631,196 @@ class MockWorkerDBClient:
                 "credential_version": mailbox["credential_version"],
                 "credential_status": mailbox["credential_status"],
             }
+
+    def seed_alert(
+        self,
+        alert_id: uuid.UUID,
+        worker_id: uuid.UUID,
+        user_id: uuid.UUID,
+        channel: str,
+        encrypted_dispatch_config: str,
+        is_enabled: bool = True,
+        high_risk_only: bool = True,
+    ) -> None:
+        with self._lock:
+            self.alerts[str(alert_id)] = {
+                "id": str(alert_id),
+                "worker_id": str(worker_id),
+                "user_id": str(user_id),
+                "channel": channel,
+                "encrypted_dispatch_config": encrypted_dispatch_config,
+                "is_enabled": is_enabled,
+                "high_risk_only": high_risk_only,
+                "dispatch_count": 0,
+                "last_dispatch_at": None,
+            }
+
+    def _verify_leased_worker(self, worker_id: uuid.UUID, lease_token: str) -> Dict[str, Any]:
+        if self.session_user not in ("sentinel_worker_daemon", "sentinel_worker_role"):
+            raise PermissionError("Access denied: caller is not a member of sentinel_worker_role")
+        if not worker_id or not lease_token:
+            raise ValueError("p_worker_id and p_lease_token cannot be null")
+        try:
+            provided_hash = hashlib.sha256(bytes.fromhex(lease_token)).hexdigest()
+        except Exception:
+            raise ValueError("Invalid capability token encoding")
+        w_id = str(worker_id)
+        if w_id not in self.workers:
+            raise PermissionError(f"Worker {w_id} not found")
+        worker = self.workers[w_id]
+        if (
+            worker.get("lease_owner") != self.session_user
+            or worker.get("lease_expires_at", 0) <= time.time()
+            or worker.get("desired_state") != "RUNNING"
+            or worker.get("lease_token_hash") != provided_hash
+        ):
+            raise PermissionError(f"Unauthorized or expired worker lease for worker {w_id}")
+        return worker
+
+    def list_active_workers(self) -> list:
+        with self._lock:
+            if self.session_user not in ("sentinel_worker_daemon", "sentinel_worker_role"):
+                raise PermissionError("Access denied: caller is not a member of sentinel_worker_role")
+            active = []
+            for w in self.workers.values():
+                if w.get("desired_state") != "RUNNING":
+                    continue
+                mb = next(
+                    (
+                        m for m in self.mailboxes.values()
+                        if m.get("worker_id") == w["id"]
+                        and m.get("user_id") == w["user_id"]
+                        and m.get("is_active")
+                        and m.get("credential_status") == "ACTIVE"
+                        and str(m.get("encrypted_credentials") or "").strip()
+                    ),
+                    None,
+                )
+                if mb:
+                    active.append({
+                        "worker_id": w["id"],
+                        "mailbox_id": mb["id"],
+                        "poll_interval_seconds": w.get("poll_interval_seconds", 60),
+                    })
+            return active
+
+    def get_leased_mailbox_checkpoint(
+        self,
+        worker_id: uuid.UUID,
+        lease_token: str,
+        folder_name: str = "INBOX",
+    ) -> Dict[str, Any]:
+        with self._lock:
+            worker = self._verify_leased_worker(worker_id, lease_token)
+            mb = next(
+                (m for m in self.mailboxes.values() if m["worker_id"] == worker["id"] and m["user_id"] == worker["user_id"] and m.get("is_active")),
+                None,
+            )
+            if not mb:
+                return {"success": False, "reason": "mailbox_not_configured"}
+            cp_key = f"{worker['user_id']}:{mb['id']}:{folder_name or 'INBOX'}"
+            cp = self.checkpoints.get(cp_key)
+            live_count = sum(1 for c in self.cases.values() if c.get("user_id") == worker["user_id"])
+            return {
+                "success": True,
+                "mailbox_id": mb["id"],
+                "has_checkpoint": (cp is not None) or live_count > 0,
+                "last_processed_uid": cp.get("last_processed_uid", 0) if cp else 0,
+                "uid_validity": cp.get("uid_validity", 0) if cp else 0,
+                "last_processed_msg_id": cp.get("last_processed_msg_id") if cp else None,
+                "existing_live_count": live_count,
+            }
+
+    def save_leased_live_case(
+        self,
+        worker_id: uuid.UUID,
+        lease_token: str,
+        case_payload: Dict[str, Any],
+        indicators_payload: Optional[list] = None,
+    ) -> Dict[str, Any]:
+        with self._lock:
+            worker = self._verify_leased_worker(worker_id, lease_token)
+            case_num = case_payload.get("case_number") or "LIVE-UNKNOWN"
+            dedup_key = f"{worker['user_id']}:{case_num}"
+            if dedup_key in self.cases:
+                return {
+                    "success": True,
+                    "inserted": False,
+                    "case_id": self.cases[dedup_key]["id"],
+                    "case_number": case_num,
+                    "indicators_inserted": 0,
+                }
+            case_uuid = str(uuid.uuid4())
+            rec = dict(case_payload)
+            rec["id"] = case_uuid
+            rec["user_id"] = worker["user_id"]
+            self.cases[dedup_key] = rec
+            inserted_inds = 0
+            for ind in (indicators_payload or [])[:100]:
+                self.indicators.append({"case_id": case_uuid, "user_id": worker["user_id"], **ind})
+                inserted_inds += 1
+            return {
+                "success": True,
+                "inserted": True,
+                "case_id": case_uuid,
+                "case_number": case_num,
+                "indicators_inserted": inserted_inds,
+            }
+
+    def advance_leased_checkpoint(
+        self,
+        worker_id: uuid.UUID,
+        lease_token: str,
+        mailbox_id: uuid.UUID,
+        last_processed_uid: int,
+        last_processed_msg_id: Optional[str] = None,
+        folder_name: str = "INBOX",
+        uid_validity: int = 0,
+        error_message: Optional[str] = None,
+    ) -> bool:
+        with self._lock:
+            worker = self._verify_leased_worker(worker_id, lease_token)
+            cp_key = f"{worker['user_id']}:{str(mailbox_id)}:{folder_name or 'INBOX'}"
+            existing = self.checkpoints.get(cp_key, {})
+            prev_uid = int(existing.get("last_processed_uid", 0))
+            self.checkpoints[cp_key] = {
+                "user_id": worker["user_id"],
+                "worker_id": worker["id"],
+                "mailbox_id": str(mailbox_id),
+                "folder_name": folder_name or "INBOX",
+                "uid_validity": uid_validity or existing.get("uid_validity", 0),
+                "last_processed_uid": max(prev_uid, int(last_processed_uid or 0)),
+                "last_processed_msg_id": last_processed_msg_id or existing.get("last_processed_msg_id"),
+                "last_scan_timestamp": time.time(),
+            }
+            worker["last_heartbeat"] = time.time()
+            worker["updated_at"] = time.time()
+            if error_message:
+                worker["last_error"] = error_message[:300]
+                worker["error_count"] = worker.get("error_count", 0) + 1
+            else:
+                worker["last_error"] = None
+                worker["error_count"] = 0
+            return True
+
+    def fetch_leased_alert_targets(self, worker_id: uuid.UUID, lease_token: str) -> Dict[str, Any]:
+        with self._lock:
+            worker = self._verify_leased_worker(worker_id, lease_token)
+            alerts = [
+                a for a in self.alerts.values()
+                if a.get("user_id") == worker["user_id"] and a.get("worker_id") == worker["id"] and a.get("is_enabled")
+            ]
+            return {"success": True, "user_id": worker["user_id"], "alerts": alerts}
+
+    def record_leased_alert_dispatch(self, worker_id: uuid.UUID, lease_token: str, alert_id: uuid.UUID) -> bool:
+        with self._lock:
+            worker = self._verify_leased_worker(worker_id, lease_token)
+            alert = self.alerts.get(str(alert_id))
+            if not alert or alert.get("user_id") != worker["user_id"]:
+                return False
+            alert["dispatch_count"] = alert.get("dispatch_count", 0) + 1
+            alert["last_dispatch_at"] = time.time()
+            return True
 
 
 class LocalWorkerDBClient(MockWorkerDBClient):

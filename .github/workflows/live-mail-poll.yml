@@ -1,0 +1,53 @@
+name: Scheduled Live Mail Poll
+
+on:
+  schedule:
+    # Poll active connected mailboxes every 5 minutes even when no browser tab is open
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: live-mail-poll
+  cancel-in-progress: false
+
+jobs:
+  poll-mailboxes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Worker Secrets
+        id: check
+        env:
+          SENTINEL_WORKER_DB_URL: ${{ secrets.SENTINEL_WORKER_DB_URL }}
+          SENTINEL_WORKER_PRIVATE_KEY: ${{ secrets.SENTINEL_WORKER_PRIVATE_KEY }}
+        run: |
+          if [ -n "$SENTINEL_WORKER_DB_URL" ] && [ -n "$SENTINEL_WORKER_PRIVATE_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "SENTINEL_WORKER_DB_URL / SENTINEL_WORKER_PRIVATE_KEY secrets are not configured; skipping scheduled poll."
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.enabled == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.enabled == 'true'
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Worker Dependencies
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          pip install --no-cache-dir "psycopg[binary]" cryptography pydantic requests joblib scikit-learn numpy geoip2 beautifulsoup4
+
+      - name: Execute Scheduled Ephemeral Live Mail Poll
+        if: steps.check.outputs.enabled == 'true'
+        env:
+          SENTINEL_ENABLE_PRODUCTION_POLLING: "1"
+          SENTINEL_WORKER_DB_URL: ${{ secrets.SENTINEL_WORKER_DB_URL }}
+          SENTINEL_WORKER_PRIVATE_KEY: ${{ secrets.SENTINEL_WORKER_PRIVATE_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || 'https://wajnscjisvtdwohdcnnl.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || 'sb_publishable_wF0aXuO4PUuTso83hvWSZg_3Ltyxz5Y' }}
+        run: python -m worker --cron

@@ -181,14 +181,26 @@ class MailboxPoller:
                     mailbox_id=mailbox_id,
                     folder_name=folder_name
                 )
+                db_client = getattr(self.lease_manager, "db_client", None) if self.lease_manager is not None else None
+                if not cp.has_polled:
+                    from worker.live_sync import seed_checkpoint_from_db
+                    seed_checkpoint_from_db(
+                        db_client=db_client,
+                        worker_id=self.identity.worker_id,
+                        lease_token=self.identity.raw_token,
+                        checkpoint_store=self.checkpoint_store,
+                        tenant_user_id=tenant_user_id,
+                        mailbox_id=mailbox_id,
+                        folder_name=folder_name,
+                    )
                 if self.config.production_polling_enabled and not cp.has_polled:
                     self.checkpoint_store.seed_from_telemetry(
                         tenant_user_id, str(self.identity.worker_id), mailbox_id, folder_name
                     )
 
-                # Check UIDVALIDITY stability across polls
+                # Check UIDVALIDITY stability across polls (skip reset if prior uid_validity was unrecorded 0)
                 conn_uid_validity = getattr(conn, "get_uid_validity", lambda: 1)()
-                if cp.has_polled and cp.uid_validity != conn_uid_validity:
+                if cp.has_polled and cp.uid_validity > 0 and cp.uid_validity != conn_uid_validity:
                     logger.warning(
                         "Mailbox %s: IMAP UIDVALIDITY changed from %d to %d. Re-establishing baseline to avoid reprocessing.",
                         mailbox_id, cp.uid_validity, conn_uid_validity
@@ -204,7 +216,7 @@ class MailboxPoller:
                         uid=highest_baseline,
                         folder_name=folder_name
                     )
-                elif not cp.has_polled:
+                elif cp.uid_validity == 0 or not cp.has_polled:
                     cp.uid_validity = conn_uid_validity
 
                 last_uid = cp.last_processed_uid
@@ -228,6 +240,16 @@ class MailboxPoller:
                         mailbox_id=mailbox_id,
                         uid=highest_baseline_uid,
                         folder_name=folder_name
+                    )
+                    from worker.live_sync import sync_checkpoint_to_db
+                    sync_checkpoint_to_db(
+                        db_client=db_client,
+                        worker_id=self.identity.worker_id,
+                        lease_token=self.identity.raw_token,
+                        mailbox_id=mailbox_id,
+                        highest_uid=highest_baseline_uid,
+                        folder_name=folder_name,
+                        uid_validity=conn_uid_validity,
                     )
                     poll_time_now = time.strftime("%H:%M:%S")
                     self.checkpoint_store.record_poll_stats(
@@ -472,17 +494,23 @@ class MailboxPoller:
                     risk_score = None
                     verdict = None
                     extracted_iocs = None
+                    investigation = None
                     forensic_error_occurred = False
                     if self.forensic_agent is not None:
                         try:
                             from core.parser import SecureEmailParser
                             from core.indicators import extract_all_indicators
+                            from worker.live_sync import normalize_risk_fields
                             parsed_email = SecureEmailParser(raw_bytes).parse()
                             body_plus_hdrs = parsed_email.get("body", "") + " " + str(parsed_email.get("headers", {}))
                             extracted_iocs = extract_all_indicators(body_plus_hdrs)
                             investigation = self.forensic_agent.run_investigation(parsed_email, extracted_iocs)
                             risk_score = investigation.get("risk_score")
-                            verdict = investigation.get("verdict") or investigation.get("ml_pred") or str(risk_score)
+                            if isinstance(investigation.get("verdict"), str) and investigation.get("verdict"):
+                                verdict = investigation.get("verdict")
+                            else:
+                                _, norm_verdict, _ = normalize_risk_fields(investigation)
+                                verdict = norm_verdict
                         except Exception as forensic_err:
                             logger.warning("Forensic investigation error for UID %d: %s", uid, forensic_err)
                             forensic_error_occurred = True
@@ -571,34 +599,71 @@ class MailboxPoller:
                         "verdict": verdict or event_cat,
                     })
 
-                    # Persist event into forensic case store for unified SOC tracking
-                    try:
-                        from core.case_store import save_case
-                        from core.supabase_client import get_supabase_client
-                        sb_client = get_supabase_client()
-                        msg_sha256 = hashlib.sha256(raw_bytes).hexdigest() if raw_bytes else f"LIVE-MSG-{uid}"
-                        case_dict = {
-                            "case_id": f"LIVE-{uid}",
-                            "case_number": f"LIVE-{uid}",
-                            "sha256": msg_sha256,
-                            "subject": subject or "(No Subject)",
-                            "sender": sender or "Unknown",
-                            "threat_verdict": verdict or event_cat,
-                            "risk_score": risk_score if risk_score is not None else (75 if "High" in event_cat else (45 if "Suspicious" in event_cat else 15)),
-                            "case_severity": "HIGH" if "High" in event_cat else ("MEDIUM" if "Suspicious" in event_cat else "LOW"),
-                            "status": "Open",
-                            "indicators": extracted_iocs or [],
-                            "content_type": "text/plain",
-                            "source": "live_mail",
-                            "message_uid": uid,
-                            "date": date_str or datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                            "message_id": msg_id,
-                        }
-                        saved = save_case(case_dict, user_id=tenant_user_id, client=sb_client)
-                        if not saved:
-                            logger.warning("save_case returned False for Live Mail UID %d", uid)
-                    except Exception as save_err:
-                        logger.warning("Case persistence error for UID %d: %s", uid, save_err)
+                    # Persist event into forensic case store via least-privilege leased RPC or fallback
+                    persisted_via_rpc = False
+                    if db_client is not None and self.identity.raw_token and hasattr(db_client, "save_leased_live_case"):
+                        try:
+                            from worker.live_sync import build_live_case_payload, dispatch_alerts_for_case
+                            case_payload, indicator_rows = build_live_case_payload(
+                                uid=uid,
+                                raw_bytes=raw_bytes,
+                                subject=subject,
+                                sender=sender,
+                                date_str=date_str,
+                                message_id=msg_id,
+                                body_preview=preview,
+                                extracted_iocs=extracted_iocs,
+                                investigation=investigation,
+                            )
+                            save_res = db_client.save_leased_live_case(
+                                self.identity.worker_id,
+                                self.identity.raw_token,
+                                case_payload,
+                                indicator_rows,
+                            )
+                            persisted_via_rpc = bool(save_res and save_res.get("success"))
+                            if persisted_via_rpc and save_res.get("inserted"):
+                                inv_reasons = investigation.get("reasons") if isinstance(investigation, dict) else None
+                                dispatch_alerts_for_case(
+                                    db_client=db_client,
+                                    worker_id=self.identity.worker_id,
+                                    lease_token=self.identity.raw_token,
+                                    tenant_user_id=tenant_user_id,
+                                    keyring=getattr(self.credential_service, "keyring", None),
+                                    case_payload=case_payload,
+                                    reasons=inv_reasons,
+                                )
+                        except Exception as rpc_save_err:
+                            logger.warning("Leased RPC case persistence error for UID %d: %s", uid, rpc_save_err)
+
+                    if not persisted_via_rpc:
+                        try:
+                            from core.case_store import save_case
+                            from core.supabase_client import get_supabase_client
+                            sb_client = get_supabase_client()
+                            msg_sha256 = hashlib.sha256(raw_bytes).hexdigest() if raw_bytes else f"LIVE-MSG-{uid}"
+                            case_dict = {
+                                "case_id": f"LIVE-{uid}",
+                                "case_number": f"LIVE-{uid}",
+                                "sha256": msg_sha256,
+                                "subject": subject or "(No Subject)",
+                                "sender": sender or "Unknown",
+                                "threat_verdict": verdict or event_cat,
+                                "risk_score": risk_score if risk_score is not None else (75 if "High" in event_cat else (45 if "Suspicious" in event_cat else 15)),
+                                "case_severity": "HIGH" if "High" in event_cat else ("MEDIUM" if "Suspicious" in event_cat else "LOW"),
+                                "status": "Open",
+                                "indicators": extracted_iocs or [],
+                                "content_type": "text/plain",
+                                "source": "live_mail",
+                                "message_uid": uid,
+                                "date": date_str or datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                                "message_id": msg_id,
+                            }
+                            saved = save_case(case_dict, user_id=tenant_user_id, client=sb_client)
+                            if not saved:
+                                logger.warning("save_case returned False for Live Mail UID %d", uid)
+                        except Exception as save_err:
+                            logger.warning("Case persistence error for UID %d: %s", uid, save_err)
 
                     # Advance checkpoint strictly upon successful processing
                     self.checkpoint_store.advance_checkpoint(
@@ -656,28 +721,40 @@ class MailboxPoller:
                 except Exception:
                     pass
 
-                try:
-                    from core.supabase_client import get_supabase_client
-                    sb_client = get_supabase_client()
-                    if sb_client and tenant_user_id:
-                        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
-                        update_payload: Dict[str, Any] = {
-                            "last_scan_timestamp": now_iso,
-                        }
-                        if highest_uid > 0:
-                            update_payload["last_processed_uid"] = highest_uid
-                        res = sb_client.table("sentinel_checkpoints").update(update_payload).eq("user_id", tenant_user_id).execute()
-                        if not res or not res.data:
-                            sb_client.table("sentinel_checkpoints").upsert({
-                                "user_id": tenant_user_id,
-                                "worker_id": str(self.identity.worker_id),
-                                "mailbox_id": mailbox_id,
-                                "folder_name": folder_name,
-                                "last_processed_uid": highest_uid,
+                from worker.live_sync import sync_checkpoint_to_db
+                synced_cp = sync_checkpoint_to_db(
+                    db_client=db_client,
+                    worker_id=self.identity.worker_id,
+                    lease_token=self.identity.raw_token,
+                    mailbox_id=mailbox_id,
+                    highest_uid=highest_uid,
+                    folder_name=folder_name,
+                    uid_validity=conn_uid_validity,
+                )
+
+                if not synced_cp:
+                    try:
+                        from core.supabase_client import get_supabase_client
+                        sb_client = get_supabase_client()
+                        if sb_client and tenant_user_id:
+                            now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+                            update_payload: Dict[str, Any] = {
                                 "last_scan_timestamp": now_iso,
-                            }, on_conflict="user_id,mailbox_id,folder_name").execute()
-                except Exception as cp_err:
-                    logger.debug("Supabase checkpoint sync error: %s", cp_err)
+                            }
+                            if highest_uid > 0:
+                                update_payload["last_processed_uid"] = highest_uid
+                            res = sb_client.table("sentinel_checkpoints").update(update_payload).eq("user_id", tenant_user_id).execute()
+                            if not res or not res.data:
+                                sb_client.table("sentinel_checkpoints").upsert({
+                                    "user_id": tenant_user_id,
+                                    "worker_id": str(self.identity.worker_id),
+                                    "mailbox_id": mailbox_id,
+                                    "folder_name": folder_name,
+                                    "last_processed_uid": highest_uid,
+                                    "last_scan_timestamp": now_iso,
+                                }, on_conflict="user_id,mailbox_id,folder_name").execute()
+                    except Exception as cp_err:
+                        logger.debug("Supabase checkpoint sync error: %s", cp_err)
 
                 stats_dict = self.checkpoint_store.get_stats(
                     user_id=tenant_user_id,

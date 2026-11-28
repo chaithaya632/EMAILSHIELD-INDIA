@@ -158,8 +158,15 @@ class WorkerConfig:
         raw_pk = _get_val("SENTINEL_WORKER_PRIVATE_KEY")
         private_key_pem = None
         if raw_pk:
-            if "BEGIN" in raw_pk and "PRIVATE KEY" in raw_pk:
-                private_key_pem = raw_pk
+            normalized_pk = raw_pk.strip()
+            if (normalized_pk.startswith('"') and normalized_pk.endswith('"')) or (
+                normalized_pk.startswith("'") and normalized_pk.endswith("'")
+            ):
+                normalized_pk = normalized_pk[1:-1]
+            if "\\n" in normalized_pk:
+                normalized_pk = normalized_pk.replace("\\n", "\n")
+            if "BEGIN" in normalized_pk and "PRIVATE KEY" in normalized_pk:
+                private_key_pem = normalized_pk
             elif os.path.isfile(raw_pk):
                 with open(raw_pk, "r", encoding="utf-8") as f:
                     private_key_pem = f.read()
