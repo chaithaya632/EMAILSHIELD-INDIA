@@ -40,7 +40,7 @@ jobs:
       - name: Install Worker Dependencies
         if: steps.check.outputs.enabled == 'true'
         run: |
-          pip install --no-cache-dir "psycopg[binary]" cryptography pydantic requests joblib scikit-learn numpy geoip2 beautifulsoup4
+          pip install --no-cache-dir "psycopg[binary]" cryptography pydantic requests joblib scikit-learn numpy geoip2 beautifulsoup4 plotly pandas dnspython supabase opencv-python-headless
 
       - name: Execute Scheduled Ephemeral Live Mail Poll
         if: steps.check.outputs.enabled == 'true'
