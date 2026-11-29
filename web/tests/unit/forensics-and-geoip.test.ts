@@ -190,8 +190,21 @@ describe("Live Mail EmailDetail parity with Analyze Mail", () => {
     expect(detail.risk_score).toBeGreaterThan(0);
     expect(detail.auth_alignment?.effective_dmarc).toBeTruthy();
     expect(detail.indian_financial?.upi_handles).toContain("fraud@oksbi");
-    expect(detail.findings.length).toBeGreaterThan(0);
-    expect(detail.hop_transit.length).toBeGreaterThan(0);
+    expect((detail.findings ?? []).length).toBeGreaterThan(0);
+    expect((detail.hop_transit ?? []).length).toBeGreaterThan(0);
     expect(detail.headers_text).toContain("Verify KYC Urgently");
+  });
+
+  it("configures GeoIPMap with unauthenticated OpenStreetMap tiles and matching CSP", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const root = path.resolve(__dirname, "../..");
+    const mapSrc = fs.readFileSync(path.join(root, "components/ui/GeoIPMap.tsx"), "utf-8");
+    const nextCfg = fs.readFileSync(path.join(root, "next.config.js"), "utf-8");
+
+    expect(mapSrc).toContain("https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+    expect(mapSrc).not.toContain("basemaps.cartocdn.com");
+    expect(mapSrc).toContain("map.setView");
+    expect(nextCfg).toContain("https://tile.openstreetmap.org");
   });
 });

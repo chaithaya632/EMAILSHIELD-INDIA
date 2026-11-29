@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Popup, Polyline, useMap } from 'react-leaflet';
+import React, { useEffect } from 'react';
+import { MapContainer, TileLayer, CircleMarker, Popup, Tooltip, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -24,15 +24,28 @@ export interface GeoIPMapProps {
   showFlightPath?: boolean; // connect markers with lines
 }
 
-// Component to fit bounds to markers
-const MapBounds = ({ markers }: { markers: GeoIPMapMarker[] }) => {
+// Keep map centered when querying new indicators (MapContainer ignores center updates after mount)
+const MapViewportController = ({ markers, zoom }: { markers: GeoIPMapMarker[]; zoom: number }) => {
   const map = useMap();
+
   useEffect(() => {
-    if (markers.length > 0) {
+    const raf = requestAnimationFrame(() => map.invalidateSize());
+    const timer = setTimeout(() => map.invalidateSize(), 150);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, [map]);
+
+  useEffect(() => {
+    if (markers.length === 1) {
+      map.setView([markers[0].lat, markers[0].lon], zoom, { animate: false });
+    } else if (markers.length > 1) {
       const bounds = L.latLngBounds(markers.map(m => [m.lat, m.lon]));
-      map.fitBounds(bounds, { padding: [50, 50] });
+      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 10 });
     }
-  }, [map, markers]);
+  }, [map, markers, zoom]);
+
   return null;
 };
 
@@ -42,24 +55,28 @@ export const GeoIPMap: React.FC<GeoIPMapProps> = ({
   height = "400px",
   showFlightPath = false
 }) => {
-  if (!markers || markers.length === 0) {
+  const validMarkers = (markers || []).filter(
+    (m) => Number.isFinite(m.lat) && Number.isFinite(m.lon) && Math.abs(m.lat) <= 90 && Math.abs(m.lon) <= 180
+  );
+
+  if (validMarkers.length === 0) {
     return null;
   }
 
-  // Calculate center: average of all marker coordinates
-  const centerLat = markers.reduce((sum, m) => sum + m.lat, 0) / markers.length;
-  const centerLon = markers.reduce((sum, m) => sum + m.lon, 0) / markers.length;
+  // Calculate initial center: average of all valid marker coordinates
+  const centerLat = validMarkers.reduce((sum, m) => sum + m.lat, 0) / validMarkers.length;
+  const centerLon = validMarkers.reduce((sum, m) => sum + m.lon, 0) / validMarkers.length;
   const center: [number, number] = [centerLat, centerLon];
 
   // Polyline coordinates
-  const flightPathCoords: [number, number][] = markers.map(m => [m.lat, m.lon]);
+  const flightPathCoords: [number, number][] = validMarkers.map(m => [m.lat, m.lon]);
 
   const getMarkerColor = (role: string) => {
     switch (role) {
-      case 'origin': return '#00CC96';
-      case 'relay': return '#636EFA';
-      case 'destination': return '#EF553B';
-      default: return '#00CC96';
+      case 'origin': return '#059669';
+      case 'relay': return '#2563eb';
+      case 'destination': return '#dc2626';
+      default: return '#059669';
     }
   };
 
@@ -71,19 +88,19 @@ export const GeoIPMap: React.FC<GeoIPMapProps> = ({
       default: return 7;
     }
   };
-  
+
   const getMarkerOpacity = (role: string) => {
     switch (role) {
-      case 'origin': return 0.8;
-      case 'relay': return 0.7;
-      case 'destination': return 0.8;
-      default: return 0.7;
+      case 'origin': return 0.9;
+      case 'relay': return 0.85;
+      case 'destination': return 0.9;
+      default: return 0.85;
     }
-  }
+  };
 
   return (
-    <div 
-      className="w-full bg-[#0a0e17] border border-slate-700/50 rounded-lg overflow-hidden" 
+    <div
+      className="w-full bg-slate-800 border border-slate-700/50 rounded-lg overflow-hidden"
       style={{ height }}
     >
       <MapContainer
@@ -93,33 +110,36 @@ export const GeoIPMap: React.FC<GeoIPMapProps> = ({
         scrollWheelZoom={false}
       >
         <TileLayer
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         />
 
-        {showFlightPath && markers.length > 1 && (
+        {showFlightPath && validMarkers.length > 1 && (
           <Polyline
             positions={flightPathCoords}
-            pathOptions={{ color: '#00BCD4', weight: 2, dashArray: '8 4' }}
+            pathOptions={{ color: '#0284c7', weight: 2.5, dashArray: '8 4' }}
           />
         )}
 
-        {markers.map((marker, index) => (
+        {validMarkers.map((marker, index) => (
           <CircleMarker
-            key={`${marker.ip}-${index}`}
+            key={`${marker.ip}-${marker.lat}-${marker.lon}-${index}`}
             center={[marker.lat, marker.lon]}
             radius={getMarkerRadius(marker.role)}
             pathOptions={{
-              color: getMarkerColor(marker.role),
+              color: '#ffffff',
               fillColor: getMarkerColor(marker.role),
               fillOpacity: getMarkerOpacity(marker.role),
-              weight: 2
+              weight: 3
             }}
           >
-            <Popup className="dark-popup">
+            <Tooltip direction="top" offset={[0, -10]}>
+              <span className="font-sans text-xs font-semibold">{marker.label}: {marker.ip}</span>
+            </Tooltip>
+            <Popup>
               <div className="text-slate-800 font-sans p-1">
                 <div className="font-bold text-sm mb-1">{marker.label}</div>
-                <div className="text-xs mb-1"><span className="font-semibold">IP:</span> {marker.ip}</div>
+                <div className="text-xs mb-1"><span className="font-semibold">Indicator:</span> {marker.ip}</div>
                 {marker.details && (
                   <div className="text-xs text-slate-600">{marker.details}</div>
                 )}
@@ -127,8 +147,8 @@ export const GeoIPMap: React.FC<GeoIPMapProps> = ({
             </Popup>
           </CircleMarker>
         ))}
-        
-        {markers.length > 1 && <MapBounds markers={markers} />}
+
+        <MapViewportController markers={validMarkers} zoom={zoom} />
       </MapContainer>
     </div>
   );
