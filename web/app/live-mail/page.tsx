@@ -12,13 +12,14 @@ import {
   pollLiveMailNow,
 } from "@/lib/api";
 import type { EmailSummary, EmailDetail, LiveMailTelemetry } from "@/lib/types/soc";
-import { Card, CardHeader } from "@/components/ui/Card";
+import { Card } from "@/components/ui/Card";
 import { SeverityBadge, AnalysisStateBadge } from "@/components/ui/Badge";
-import { SkeletonKPI, SkeletonList } from "@/components/ui/Skeleton";
+import { SkeletonKPI, SkeletonList, SkeletonCard } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { Header } from "@/components/Header";
 import { ConfirmDialog } from "@/components/ui/Modal";
 import { ConnectMailboxModal } from "@/components/live-mail/ConnectMailboxModal";
+import { ForensicReportView } from "@/components/forensics/ForensicReportView";
 import { formatDate, formatRelative, FETCH_LIMITS } from "@/lib/constants";
 import {
   Server,
@@ -37,6 +38,7 @@ import {
   XCircle,
   Loader2,
   ShieldCheck,
+  X,
 } from "lucide-react";
 
 export default function LiveMailPage() {
@@ -45,6 +47,7 @@ export default function LiveMailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [fetchLimit, setFetchLimit] = useState<number>(50);
+  const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [selected, setSelected] = useState<EmailDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
@@ -59,6 +62,8 @@ export default function LiveMailPage() {
   const isAutoPollingRef = useRef(false);
   const pollingNowRef = useRef(false);
   const lastRealPollRef = useRef<number>(0);
+  const activeRequestUidRef = useRef<string | null>(null);
+  const reportSectionRef = useRef<HTMLDivElement | null>(null);
 
   const sortNewestFirst = (list: EmailSummary[]): EmailSummary[] => {
     return [...list].sort((a, b) => {
@@ -140,18 +145,27 @@ export default function LiveMailPage() {
   }, [load]);
 
   const inspectEmail = async (uid: string) => {
+    activeRequestUidRef.current = uid;
+    setSelectedUid(uid);
     setDetailLoading(true);
+    requestAnimationFrame(() => {
+      reportSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     try {
       const detail = await fetchLiveMailEmail(uid);
+      if (activeRequestUidRef.current !== uid) return;
       setSelected(detail);
     } catch (err: any) {
+      if (activeRequestUidRef.current !== uid) return;
       setSelected(null);
       setActionFeedback({
         type: "error",
         message: err?.message || `Failed to inspect Live Mail UID ${uid}.`,
       });
     } finally {
-      setDetailLoading(false);
+      if (activeRequestUidRef.current === uid) {
+        setDetailLoading(false);
+      }
     }
   };
 
@@ -423,7 +437,7 @@ export default function LiveMailPage() {
                   <div>
                     <h3 className="text-sm font-semibold text-slate-100">Live Mail Email Stream</h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Newest first · {emails.length} emails loaded
+                      Newest first · {emails.length} emails loaded · Click any email to view full forensic report
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -467,83 +481,89 @@ export default function LiveMailPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-soc-border">
-                      {emails.map((email) => (
-                        <tr
-                          key={email.uid}
-                          onClick={() => inspectEmail(email.uid)}
-                          className="hover:bg-soc-surface-2 transition-colors cursor-pointer text-sm"
-                        >
-                          <td className="px-3 py-2">
-                            <SeverityBadge severity={email.risk_status} />
-                          </td>
-                          <td className="px-3 py-2 text-slate-200 truncate max-w-[200px] font-mono text-xs">
-                            {email.sender}
-                          </td>
-                          <td className="px-3 py-2 text-slate-300 truncate max-w-[250px] hidden md:table-cell">
-                            {email.subject}
-                          </td>
-                          <td className="px-3 py-2 text-xs text-slate-500 hidden lg:table-cell whitespace-nowrap">
-                            {formatDate(email.date)}
-                          </td>
-                          <td className="px-3 py-2 text-xs text-slate-500 font-mono hidden lg:table-cell">
-                            {email.uid}
-                          </td>
-                          <td className="px-3 py-2">
-                            <AnalysisStateBadge state={email.analysis_state} />
-                          </td>
-                        </tr>
-                      ))}
+                      {emails.map((email) => {
+                        const isSelected = selectedUid === email.uid;
+                        return (
+                          <tr
+                            key={email.uid}
+                            role="button"
+                            tabIndex={0}
+                            aria-pressed={isSelected}
+                            onClick={() => inspectEmail(email.uid)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                inspectEmail(email.uid);
+                              }
+                            }}
+                            className={`transition-colors cursor-pointer text-sm ${
+                              isSelected
+                                ? "bg-soc-surface-2 border-l-2 border-l-accent"
+                                : "hover:bg-soc-surface-2"
+                            }`}
+                          >
+                            <td className="px-3 py-2">
+                              <SeverityBadge severity={email.risk_status} />
+                            </td>
+                            <td className="px-3 py-2 text-slate-200 truncate max-w-[200px] font-mono text-xs">
+                              {email.sender}
+                            </td>
+                            <td className="px-3 py-2 text-slate-300 truncate max-w-[250px] hidden md:table-cell">
+                              {email.subject}
+                            </td>
+                            <td className="px-3 py-2 text-xs text-slate-500 hidden lg:table-cell whitespace-nowrap">
+                              {formatDate(email.date)}
+                            </td>
+                            <td className="px-3 py-2 text-xs text-slate-500 font-mono hidden lg:table-cell">
+                              {email.uid}
+                            </td>
+                            <td className="px-3 py-2">
+                              <AnalysisStateBadge state={email.analysis_state} />
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 )}
               </div>
             </Card>
 
-            {/* Selected Email Evidence Drawer */}
+            {/* Full Forensic Analysis Result (Matches Analyze Mail) */}
             {(detailLoading || selected) && (
-              <Card surface={2}>
-                <CardHeader
-                  title="Selected Email Evidence"
-                  subtitle="Read-only inspection from Live Mail"
-                  action={selected ? <SeverityBadge severity={selected.risk_status} /> : undefined}
-                />
+              <div ref={reportSectionRef} className="space-y-4">
+                <div className="flex items-center justify-between border-b border-soc-border pb-3 flex-wrap gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-100">
+                      Analyzed Email Result
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {selected
+                        ? `Complete 11-layer forensic report · UID ${selected.uid}`
+                        : `Loading full forensic report for UID ${selectedUid || "..."}...`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      activeRequestUidRef.current = null;
+                      setSelected(null);
+                      setSelectedUid(null);
+                      setDetailLoading(false);
+                    }}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-white hover:bg-soc-surface-3 transition-colors border border-soc-border"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>Close Result</span>
+                  </button>
+                </div>
+
                 {detailLoading ? (
-                  <div className="space-y-2">
-                    <div className="skeleton h-4 w-2/3" />
-                    <div className="skeleton h-4 w-1/2" />
-                    <div className="skeleton h-20 w-full" />
-                  </div>
+                  <SkeletonCard lines={10} />
                 ) : selected ? (
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                    <div className="lg:col-span-2">
-                      <p className="text-sm font-semibold text-slate-200">{selected.subject}</p>
-                      <p className="text-xs text-slate-500 mt-1 font-mono">
-                        {selected.sender} · {formatDate(selected.date)}
-                      </p>
-                      <p className="mt-4 text-xs text-slate-300 font-mono whitespace-pre-wrap leading-relaxed bg-soc-surface p-3 rounded border border-soc-border">
-                        {selected.body_preview || "No body preview available."}
-                      </p>
-                    </div>
-                    <div className="rounded-md border border-soc-border bg-soc-surface p-3">
-                      <p className="ops-eyebrow mb-2">Authentication</p>
-                      <div className="space-y-2 text-xs">
-                        {Object.entries(selected.authentication).map(([key, value]) => (
-                          <div key={key} className="flex justify-between gap-3">
-                            <span className="text-slate-500 uppercase font-mono">{key}</span>
-                            <span
-                              className={`font-semibold uppercase ${
-                                value === "pass" ? "text-status-connected" : "text-status-error"
-                              }`}
-                            >
-                              {value}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
+                  <ForensicReportView result={selected} />
                 ) : null}
-              </Card>
+              </div>
             )}
           </>
         )}

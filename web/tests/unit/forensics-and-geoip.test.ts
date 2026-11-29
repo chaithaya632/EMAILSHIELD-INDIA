@@ -161,3 +161,37 @@ describe("IMAP hardening & PDF/BSA/NCRP export helpers", () => {
     expect(sanitizeDownloadFilename('../../bad";name', ".pdf")).toBe("____bad__name.pdf");
   });
 });
+
+describe("Live Mail EmailDetail parity with Analyze Mail", () => {
+  it("maps 11-layer LIVE-* forensic payloads into full EmailDetail with all 9 tab datasets", async () => {
+    const { mapForensicDataToEmailDetail } = await import("@/lib/api");
+
+    const sampleEml = [
+      'From: "Billing Alert" <alerts@fake-bank-kyc.top>',
+      "To: user@example.in",
+      "Subject: Verify KYC Urgently",
+      "Authentication-Results: spf=fail; dkim=none; dmarc=fail",
+      "Received: from relay ([185.220.101.5]) by mx.google.com; Fri, 27 Nov 2026 10:00:00 +0000",
+      "",
+      "Pay via UPI fraud@oksbi to avoid account block: http://fake-bank-kyc.top/login",
+    ].join("\r\n");
+
+    const forensic = await analyzeEmailForensics(sampleEml, {
+      caseId: "LIVE-9999",
+      uid: "9999",
+      sourceMode: "LIVE_MAIL",
+      skipGeoIP: true,
+    });
+    const detail = mapForensicDataToEmailDetail(forensic);
+
+    expect(detail.case_id).toBe("LIVE-9999");
+    expect(detail.uid).toBe("9999");
+    expect(detail.subject).toBe("Verify KYC Urgently");
+    expect(detail.risk_score).toBeGreaterThan(0);
+    expect(detail.auth_alignment?.effective_dmarc).toBeTruthy();
+    expect(detail.indian_financial?.upi_handles).toContain("fraud@oksbi");
+    expect(detail.findings.length).toBeGreaterThan(0);
+    expect(detail.hop_transit.length).toBeGreaterThan(0);
+    expect(detail.headers_text).toContain("Verify KYC Urgently");
+  });
+});
