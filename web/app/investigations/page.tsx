@@ -21,6 +21,13 @@ import { Briefcase, ChevronRight, RefreshCw, Download, ExternalLink, Save } from
 
 const STATUS_OPTIONS = ["Open", "In Progress", "Resolved", "Closed"] as const;
 
+const SEVERITY_FILTERS: { value: Severity; label: string }[] = [
+  { value: "critical", label: "Critical" },
+  { value: "high", label: "High" },
+  { value: "suspicious", label: "Suspicious" },
+  { value: "clean", label: "Clean" },
+];
+
 export default function InvestigationsPage() {
   const [cases, setCases] = useState<CaseSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -60,32 +67,45 @@ export default function InvestigationsPage() {
     load();
   }, [load]);
 
+  const loadDetail = useCallback((id: string) => {
+    setDetailLoading(true);
+    fetchInvestigation(id)
+      .then((d) => {
+        setDetail(d);
+        const normalized = String(d.status).toLowerCase();
+        if (normalized === "in_progress" || normalized === "in progress") {
+          setTriageStatus("In Progress");
+        } else if (normalized === "resolved") {
+          setTriageStatus("Resolved");
+        } else if (normalized === "closed") {
+          setTriageStatus("Closed");
+        } else {
+          setTriageStatus("Open");
+        }
+      })
+      .catch(() => setDetail(null))
+      .finally(() => setDetailLoading(false));
+  }, []);
+
   useEffect(() => {
     if (!selectedId) {
       setDetail(null);
       return;
     }
-    setDetailLoading(true);
-    fetchInvestigation(selectedId)
-      .then((d) => {
-        setDetail(d);
-        if (d.status === "in_progress") setTriageStatus("In Progress");
-        else if (d.status === "closed") setTriageStatus("Closed");
-        else setTriageStatus("Open");
-      })
-      .catch(() => setDetail(null))
-      .finally(() => setDetailLoading(false));
-  }, [selectedId]);
+    loadDetail(selectedId);
+  }, [selectedId, loadDetail]);
 
   const handleSaveTriage = async () => {
     if (!detail) return;
     setSavingTriage(true);
     try {
       await updateInvestigation(detail.id, { status: triageStatus });
-      show("success", `Case ${detail.id} updated to ${triageStatus}.`);
+      show("success", `Case ${detail.id} updated to ${triageStatus}`);
       load();
-    } catch (err: any) {
-      show("error", err?.message || "Failed to save case status.");
+      loadDetail(detail.id);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to save case status";
+      show("error", msg);
     } finally {
       setSavingTriage(false);
     }
@@ -109,9 +129,10 @@ export default function InvestigationsPage() {
           : `${invId}.${tLower}`;
       a.click();
       URL.revokeObjectURL(url);
-      show("success", `${type} exported successfully.`);
-    } catch (err: any) {
-      show("error", err?.message || `Failed to export ${type}.`);
+      show("success", `${type} exported`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : `Failed to export ${type}`;
+      show("error", msg);
     } finally {
       setExportingId(null);
     }
@@ -141,245 +162,286 @@ export default function InvestigationsPage() {
         title="Investigations"
         description="Case management and forensic investigation workspace"
         actions={
-          <button
-            onClick={load}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-soc-surface-2 text-slate-300 hover:text-white hover:bg-soc-surface-3 transition-colors border border-soc-border"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
+          <Button variant="secondary" size="sm" onClick={load}>
+            <RefreshCw className="h-4 w-4 text-slate-300" strokeWidth={1.5} />
             <span>Refresh</span>
-          </button>
+          </Button>
         }
       />
 
-      <div className="p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 animate-fade-in">
-        {/* Cases master list */}
-        <div className="space-y-4">
-          <Card surface={2} noPadding>
-            <div className="p-3 border-b border-soc-border space-y-2">
-              <SearchBar
-                value={search}
-                onChange={setSearch}
-                onClear={() => setSearch("")}
-                placeholder="Search cases..."
-              />
-              <FilterBar>
-                <FilterChip label="All" active={activeSev === null} onClick={() => setActiveSev(null)} />
-                {(["critical", "high", "suspicious", "clean"] as Severity[]).map((s) => (
-                  <FilterChip
-                    key={s}
-                    label={s}
-                    active={activeSev === s}
-                    onClick={() => setActiveSev(activeSev === s ? null : s)}
-                  />
-                ))}
-              </FilterBar>
-            </div>
-
-            <div className="max-h-[600px] overflow-y-auto scrollbar-thin">
-              {loading ? (
-                <div className="p-3">
-                  <SkeletonList items={6} />
-                </div>
-              ) : error ? (
-                <ErrorState type="unavailable" onRetry={load} />
-              ) : filtered.length === 0 ? (
-                <EmptyState
-                  icon={<Briefcase className="h-8 w-8" />}
-                  title="No cases found."
-                  message={search || activeSev ? "Try adjusting your filters." : "No investigations recorded."}
-                />
-              ) : (
-                <div className="divide-y divide-soc-border">
-                  {filtered.map((c) => (
-                    <button
-                      key={c.id}
-                      onClick={() => setSelectedId(c.id)}
-                      className={`flex items-center gap-3 w-full p-3 text-left hover:bg-soc-surface-2 transition-colors ${
-                        selectedId === c.id ? "bg-soc-surface-2 border-l-2 border-l-accent" : ""
-                      }`}
-                    >
-                      <SeverityBadge severity={c.severity} />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-slate-200 truncate">{c.subject}</p>
-                        <p className="text-xs text-slate-500 font-mono">
-                          {c.id} · {formatRelative(c.created)}
-                        </p>
-                      </div>
-                      <span className="text-xs text-slate-500 capitalize hidden sm:block">
-                        {c.status.replace("_", " ")}
-                      </span>
-                      <ChevronRight className="h-4 w-4 text-slate-600 shrink-0" />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </Card>
-        </div>
-
-        {/* Case detail pane */}
-        <div className="lg:col-span-2">
-          {!selectedId ? (
-            <Card surface={2}>
-              <EmptyState
-                icon={<Briefcase className="h-8 w-8" />}
-                title="Select a case"
-                message="Choose an incident case from the list to view its forensic evidence."
-              />
-            </Card>
-          ) : detailLoading ? (
-            <SkeletonCard lines={10} />
-          ) : !detail ? (
-            <Card surface={2}>
-              <ErrorState type="unavailable" />
-            </Card>
-          ) : (
+      <div className="p-6 lg:p-8 max-w-[1440px] mx-auto w-full space-y-6 flex-1 animate-fade-in">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          {/* Cases master list */}
+          <div className="space-y-4">
             <Card surface={2} noPadding>
-              <div className="p-4 border-b border-soc-border">
-                <div className="flex items-start justify-between gap-3 flex-wrap">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 mb-1 flex-wrap">
-                      <span className="text-xs font-mono text-slate-500">{detail.id}</span>
-                      <SeverityBadge severity={detail.severity} />
-                      <span className="text-xs text-slate-400 capitalize px-2 py-0.5 rounded bg-soc-surface-3">
-                        {detail.status.replace("_", " ")}
-                      </span>
-                    </div>
-                    <h2 className="text-lg font-semibold text-slate-100">{detail.subject}</h2>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Created {formatDate(detail.created)}
-                      {detail.assigned_to && ` · Investigator: ${detail.assigned_to}`}
-                    </p>
-                  </div>
-
-                  {/* Triage Status Control */}
-                  <div className="flex items-center gap-2 shrink-0">
-                    <select
-                      aria-label="Case triage status"
-                      value={triageStatus}
-                      onChange={(e) => setTriageStatus(e.target.value as any)}
-                      className="bg-soc-surface border border-soc-border-light rounded-md px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-accent"
-                    >
-                      {STATUS_OPTIONS.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
-                    <Button variant="secondary" size="sm" onClick={handleSaveTriage} loading={savingTriage}>
-                      <Save className="h-3.5 w-3.5" /> Update
-                    </Button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="px-4 py-3 bg-soc-surface border-b border-soc-border text-xs text-slate-400 font-mono">
-                {detail.overview}
-              </div>
-
-              <div className="px-4 pt-2">
-                <Tabs tabs={detailTabs} activeId={activeTab} onChange={setActiveTab} />
-              </div>
-
-              <div className="p-4">
-                {activeTab === "evidence" && <EvidenceBlock items={detail.evidence} />}
-                {activeTab === "timeline" && <Timeline events={detail.timeline} />}
-                {activeTab === "indicators" &&
-                  (detail.indicators.length > 0 ? (
-                    <div className="space-y-2">
-                      {detail.indicators.map((ind, i) => (
-                        <div
-                          key={i}
-                          className="flex items-center gap-3 p-3 bg-soc-surface border border-soc-border rounded-md"
-                        >
-                          <span className="text-xs font-mono text-slate-500 uppercase shrink-0 w-20">
-                            {ind.type}
-                          </span>
-                          <span className="text-sm text-slate-200 font-mono flex-1 truncate">{ind.value}</span>
-                          {ind.risk && <SeverityBadge severity={ind.risk} />}
-                          {["ip", "domain", "url", "email", "hash"].includes(ind.type) && (
-                            <Link
-                              href={`/intel?q=${encodeURIComponent(ind.value)}&type=${encodeURIComponent(ind.type)}`}
-                              className="text-xs text-accent hover:text-accent-hover flex items-center gap-1 shrink-0"
-                            >
-                              <span>Intel</span>
-                              <ExternalLink className="h-3 w-3" />
-                            </Link>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <EmptyState title="No indicators extracted." />
+              <div className="p-4 border-b border-soc-border space-y-3">
+                <SearchBar
+                  value={search}
+                  onChange={setSearch}
+                  onClear={() => setSearch("")}
+                  placeholder="Search cases"
+                />
+                <FilterBar>
+                  <FilterChip
+                    label="All"
+                    active={activeSev === null}
+                    onClick={() => setActiveSev(null)}
+                  />
+                  {SEVERITY_FILTERS.map((sev) => (
+                    <FilterChip
+                      key={sev.value}
+                      label={sev.label}
+                      active={activeSev === sev.value}
+                      onClick={() => setActiveSev(activeSev === sev.value ? null : sev.value)}
+                    />
                   ))}
-                {activeTab === "related" &&
-                  (detail.related_emails.length > 0 ? (
-                    <div className="space-y-2">
-                      {detail.related_emails.map((e) => (
-                        <div
-                          key={e.uid}
-                          className="flex items-center gap-3 p-3 bg-soc-surface border border-soc-border rounded-md"
+                </FilterBar>
+              </div>
+
+              <div className="max-h-[592px] overflow-y-auto scrollbar-thin">
+                {loading ? (
+                  <div className="p-4">
+                    <SkeletonList items={6} />
+                  </div>
+                ) : error ? (
+                  <ErrorState type="unavailable" onRetry={load} />
+                ) : filtered.length === 0 ? (
+                  <EmptyState
+                    icon={<Briefcase className="h-8 w-8 text-slate-400" strokeWidth={1.5} />}
+                    title="No cases found"
+                    message={
+                      search || activeSev
+                        ? "Try adjusting your filters"
+                        : "No investigations recorded"
+                    }
+                  />
+                ) : (
+                  <div className="divide-y divide-soc-border">
+                    {filtered.map((c) => {
+                      const isSelected = selectedId === c.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setSelectedId(c.id)}
+                          className={`flex items-center gap-3 w-full p-3 text-left transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            isSelected
+                              ? "bg-soc-surface-3 border-l-2 border-l-accent"
+                              : "hover:bg-soc-surface-3/40"
+                          }`}
                         >
-                          <SeverityBadge severity={e.risk_status} />
+                          <SeverityBadge severity={c.severity} />
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm text-slate-200 truncate">{e.subject}</p>
-                            <p className="text-xs text-slate-500 font-mono">
-                              {e.sender} · {formatDate(e.date)}
+                            <p className="text-sm font-medium text-slate-100 truncate">
+                              {c.subject}
+                            </p>
+                            <p className="text-xs text-slate-400 font-mono tabular-nums mt-1 truncate">
+                              {c.id} · {formatRelative(c.created)}
                             </p>
                           </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <EmptyState title="No related emails." />
-                  ))}
-                {activeTab === "relationships" &&
-                  (detail.attack_relationships.length > 0 ? (
-                    <div className="space-y-2">
-                      {detail.attack_relationships.map((rel, i) => (
-                        <div
-                          key={i}
-                          className="flex items-center gap-3 p-3 bg-soc-surface border border-soc-border rounded-md"
-                        >
-                          <span className="text-xs text-slate-500 uppercase shrink-0 w-24 font-mono">
-                            {rel.type}
+                          <span className="text-xs text-slate-400 capitalize hidden sm:block shrink-0">
+                            {c.status.replace("_", " ")}
                           </span>
-                          <span className="text-sm text-slate-200 font-mono flex-1 truncate">{rel.node}</span>
-                          <SeverityBadge severity={rel.risk} />
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <EmptyState title="No attack relationships." />
-                  ))}
-                {activeTab === "reports" &&
-                  (detail.reports.length > 0 ? (
-                    <div className="space-y-2">
-                      {detail.reports.map((r) => (
-                        <div
-                          key={r.id}
-                          className="flex items-center gap-3 p-3 bg-soc-surface border border-soc-border rounded-md"
-                        >
-                          <span className="text-xs font-mono text-accent shrink-0 font-bold w-12">{r.type}</span>
-                          <span className="text-sm text-slate-300 flex-1 font-mono truncate">{r.id}</span>
-                          <span className="text-xs text-slate-500 hidden sm:inline">{formatDate(r.created)}</span>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => handleReportDownload(r.investigation_id, r.type, r.id)}
-                            loading={exportingId === r.id}
-                          >
-                            <Download className="h-3.5 w-3.5" /> Export
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <EmptyState title="No reports available." />
-                  ))}
+                          <ChevronRight
+                            className="h-4 w-4 text-slate-400 shrink-0"
+                            strokeWidth={1.5}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </Card>
-          )}
+          </div>
+
+          {/* Case detail pane */}
+          <div className="lg:col-span-2">
+            {!selectedId ? (
+              <Card surface={2}>
+                <EmptyState
+                  icon={<Briefcase className="h-8 w-8 text-slate-400" strokeWidth={1.5} />}
+                  title="Select a case"
+                  message="Choose an incident case from the list to view its forensic evidence"
+                />
+              </Card>
+            ) : detailLoading ? (
+              <SkeletonCard lines={10} />
+            ) : !detail ? (
+              <Card surface={2}>
+                <ErrorState type="unavailable" onRetry={() => loadDetail(selectedId)} />
+              </Card>
+            ) : (
+              <Card surface={2} noPadding>
+                <div className="p-4 border-b border-soc-border">
+                  <div className="flex items-start justify-between gap-4 flex-wrap">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 mb-2 flex-wrap">
+                        <span className="text-xs font-mono text-slate-400 tabular-nums">
+                          {detail.id}
+                        </span>
+                        <SeverityBadge severity={detail.severity} />
+                        <span className="text-xs text-slate-300 capitalize px-2 py-1 rounded bg-soc-surface-3">
+                          {detail.status.replace("_", " ")}
+                        </span>
+                      </div>
+                      <h2 className="text-lg font-semibold text-slate-100">{detail.subject}</h2>
+                      <p className="text-xs text-slate-400 tabular-nums mt-1">
+                        Created {formatDate(detail.created)}
+                        {detail.assigned_to && ` · Investigator: ${detail.assigned_to}`}
+                      </p>
+                    </div>
+
+                    {/* Triage Status Control */}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        aria-label="Case triage status"
+                        value={triageStatus}
+                        onChange={(e) =>
+                          setTriageStatus(e.target.value as (typeof STATUS_OPTIONS)[number])
+                        }
+                        className="h-8 bg-soc-surface-2 border border-soc-border-light rounded-lg px-3 py-1 text-xs text-slate-100 focus:outline-none focus:border-accent transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                      >
+                        {STATUS_OPTIONS.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={handleSaveTriage}
+                        loading={savingTriage}
+                      >
+                        <Save className="h-4 w-4 text-slate-300" strokeWidth={1.5} />
+                        <span>Update</span>
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-4 bg-soc-surface border-b border-soc-border text-xs text-slate-300 font-mono leading-relaxed">
+                  {detail.overview}
+                </div>
+
+                <div className="px-4 pt-2">
+                  <Tabs tabs={detailTabs} activeId={activeTab} onChange={setActiveTab} />
+                </div>
+
+                <div className="p-4">
+                  {activeTab === "evidence" && <EvidenceBlock items={detail.evidence} />}
+                  {activeTab === "timeline" && <Timeline events={detail.timeline} />}
+                  {activeTab === "indicators" &&
+                    (detail.indicators.length > 0 ? (
+                      <div className="space-y-2">
+                        {detail.indicators.map((ind, i) => (
+                          <div
+                            key={i}
+                            className="flex items-center gap-3 p-3 bg-soc-surface border border-soc-border rounded-lg"
+                          >
+                            <span className="text-xs font-mono text-slate-400 shrink-0 w-20">
+                              {ind.type}
+                            </span>
+                            <span className="text-sm text-slate-100 font-mono flex-1 truncate">
+                              {ind.value}
+                            </span>
+                            {ind.risk && <SeverityBadge severity={ind.risk} />}
+                            {["ip", "domain", "url", "email", "hash"].includes(ind.type) && (
+                              <Link
+                                href={`/intel?q=${encodeURIComponent(ind.value)}&type=${encodeURIComponent(ind.type)}`}
+                                className="text-xs font-medium text-accent hover:text-accent-hover flex items-center gap-1 shrink-0 transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                              >
+                                <span>Intel</span>
+                                <ExternalLink className="h-4 w-4" strokeWidth={1.5} />
+                              </Link>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <EmptyState title="No indicators extracted" />
+                    ))}
+                  {activeTab === "related" &&
+                    (detail.related_emails.length > 0 ? (
+                      <div className="space-y-2">
+                        {detail.related_emails.map((e) => (
+                          <div
+                            key={e.uid}
+                            className="flex items-center gap-3 p-3 bg-soc-surface border border-soc-border rounded-lg"
+                          >
+                            <SeverityBadge severity={e.risk_status} />
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium text-slate-100 truncate">
+                                {e.subject}
+                              </p>
+                              <p className="text-xs text-slate-400 font-mono tabular-nums mt-1 truncate">
+                                {e.sender} · {formatDate(e.date)}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <EmptyState title="No related emails" />
+                    ))}
+                  {activeTab === "relationships" &&
+                    (detail.attack_relationships.length > 0 ? (
+                      <div className="space-y-2">
+                        {detail.attack_relationships.map((rel, i) => (
+                          <div
+                            key={i}
+                            className="flex items-center gap-3 p-3 bg-soc-surface border border-soc-border rounded-lg"
+                          >
+                            <span className="text-xs text-slate-400 shrink-0 w-24 font-mono">
+                              {rel.type}
+                            </span>
+                            <span className="text-sm text-slate-100 font-mono flex-1 truncate">
+                              {rel.node}
+                            </span>
+                            <SeverityBadge severity={rel.risk} />
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <EmptyState title="No attack relationships" />
+                    ))}
+                  {activeTab === "reports" &&
+                    (detail.reports.length > 0 ? (
+                      <div className="space-y-2">
+                        {detail.reports.map((r) => (
+                          <div
+                            key={r.id}
+                            className="flex items-center gap-3 p-3 bg-soc-surface border border-soc-border rounded-lg"
+                          >
+                            <span className="text-xs font-mono text-accent shrink-0 font-semibold w-12">
+                              {r.type}
+                            </span>
+                            <span className="text-sm text-slate-300 flex-1 font-mono truncate">
+                              {r.id}
+                            </span>
+                            <span className="text-xs text-slate-400 font-mono tabular-nums hidden sm:inline">
+                              {formatDate(r.created)}
+                            </span>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => handleReportDownload(r.investigation_id, r.type, r.id)}
+                              loading={exportingId === r.id}
+                            >
+                              <Download className="h-4 w-4 text-slate-300" strokeWidth={1.5} />
+                              <span>Export</span>
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <EmptyState title="No reports available" />
+                    ))}
+                </div>
+              </Card>
+            )}
+          </div>
         </div>
       </div>
     </div>

@@ -4,7 +4,8 @@
 import { useEffect, useState, useCallback } from "react";
 import { fetchDiagnostics } from "@/lib/api";
 import type { DiagnosticsData } from "@/lib/types/soc";
-import { Card, CardHeader } from "@/components/ui/Card";
+import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/Badge";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
@@ -18,17 +19,51 @@ import {
   Heart,
   Database,
   Shield,
-  CheckCircle2,
-  AlertTriangle,
-  XCircle,
   RefreshCw,
 } from "lucide-react";
+
+const HEALTH_META: Record<
+  DiagnosticsData["api_health"],
+  { label: string; textClass: string; dotClass: string }
+> = {
+  healthy: { label: "Healthy", textClass: "text-status-connected", dotClass: "bg-status-connected" },
+  degraded: { label: "Degraded", textClass: "text-status-processing", dotClass: "bg-status-processing" },
+  down: { label: "Down", textClass: "text-status-error", dotClass: "bg-status-error" },
+};
+
+const AUTH_META: Record<
+  DiagnosticsData["auth_status"],
+  { label: string; textClass: string; dotClass: string }
+> = {
+  authenticated: { label: "Authenticated", textClass: "text-status-connected", dotClass: "bg-status-connected" },
+  unauthenticated: { label: "Unauthenticated", textClass: "text-status-error", dotClass: "bg-status-error" },
+  expired: { label: "Expired", textClass: "text-status-processing", dotClass: "bg-status-processing" },
+};
+
+function DiagnosticBadge({
+  label,
+  textClass,
+  dotClass,
+}: {
+  label: string;
+  textClass: string;
+  dotClass: string;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-2 rounded-md border border-soc-border-light bg-soc-surface-2 px-2 py-1 text-xs font-medium ${textClass}`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${dotClass}`} />
+      {label}
+    </span>
+  );
+}
 
 export default function DiagnosticsPage() {
   const [data, setData] = useState<DiagnosticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -43,18 +78,6 @@ export default function DiagnosticsPage() {
     load();
   }, [load]);
 
-  const healthIcons = {
-    healthy: { icon: CheckCircle2, color: "text-status-connected" },
-    degraded: { icon: AlertTriangle, color: "text-status-processing" },
-    down: { icon: XCircle, color: "text-status-error" },
-  };
-
-  const authIcons = {
-    authenticated: { icon: CheckCircle2, color: "text-status-connected" },
-    unauthenticated: { icon: XCircle, color: "text-status-error" },
-    expired: { icon: AlertTriangle, color: "text-status-processing" },
-  };
-
   const items = data
     ? [
         {
@@ -65,7 +88,7 @@ export default function DiagnosticsPage() {
         {
           label: "Last IMAP Checkpoint Poll",
           value: (
-            <span className="text-xs font-mono text-slate-300">
+            <span className="text-xs font-mono tabular-nums text-slate-300">
               {data.last_poll ? formatRelative(data.last_poll) : "—"}
             </span>
           ),
@@ -73,49 +96,26 @@ export default function DiagnosticsPage() {
         },
         {
           label: "Authoritative Last UID",
-          value: <span className="text-xs font-mono text-slate-300">UID #{data.last_uid}</span>,
+          value: (
+            <span className="text-xs font-mono tabular-nums text-slate-300">
+              UID #{data.last_uid}
+            </span>
+          ),
           icon: Hash,
         },
         {
           label: "Next.js API Gateway Health",
-          value: (() => {
-            const h = healthIcons[data.api_health] || healthIcons.degraded;
-            const HIcon = h.icon;
-            return (
-              <div className="flex items-center gap-1.5">
-                <HIcon className={`h-4 w-4 ${h.color}`} />
-                <span className={`text-xs font-mono uppercase ${h.color}`}>{data.api_health}</span>
-              </div>
-            );
-          })(),
+          value: <DiagnosticBadge {...(HEALTH_META[data.api_health] ?? HEALTH_META.degraded)} />,
           icon: Heart,
         },
         {
           label: "PostgreSQL & RLS Auth Engine",
-          value: (() => {
-            const h = healthIcons[data.supabase_health] || healthIcons.degraded;
-            const HIcon = h.icon;
-            return (
-              <div className="flex items-center gap-1.5">
-                <HIcon className={`h-4 w-4 ${h.color}`} />
-                <span className={`text-xs font-mono uppercase ${h.color}`}>{data.supabase_health}</span>
-              </div>
-            );
-          })(),
+          value: <DiagnosticBadge {...(HEALTH_META[data.supabase_health] ?? HEALTH_META.degraded)} />,
           icon: Database,
         },
         {
           label: "Caller Session Auth Status",
-          value: (() => {
-            const a = authIcons[data.auth_status] || authIcons.unauthenticated;
-            const AIcon = a.icon;
-            return (
-              <div className="flex items-center gap-1.5">
-                <AIcon className={`h-4 w-4 ${a.color}`} />
-                <span className={`text-xs font-mono uppercase ${a.color}`}>{data.auth_status}</span>
-              </div>
-            );
-          })(),
+          value: <DiagnosticBadge {...(AUTH_META[data.auth_status] ?? AUTH_META.unauthenticated)} />,
           icon: Shield,
         },
       ]
@@ -127,17 +127,14 @@ export default function DiagnosticsPage() {
         title="Diagnostics"
         description="Operational health matrix and system diagnostics"
         actions={
-          <button
-            onClick={load}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-soc-surface-2 text-slate-300 hover:text-white hover:bg-soc-surface-3 transition-colors border border-soc-border"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
+          <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
+            <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
             <span>Refresh</span>
-          </button>
+          </Button>
         }
       />
 
-      <div className="p-4 lg:p-6 space-y-6 flex-1 animate-fade-in">
+      <div className="p-6 lg:p-8 max-w-[1440px] mx-auto w-full space-y-6 flex-1 animate-fade-in">
         {loading ? (
           <SkeletonCard lines={6} />
         ) : error || !data ? (
@@ -146,49 +143,56 @@ export default function DiagnosticsPage() {
           <>
             <Card surface={2}>
               <button
-                onClick={() => setExpanded(!expanded)}
-                className="flex items-center justify-between w-full"
+                type="button"
+                onClick={() => setExpanded((prev) => !prev)}
+                className="flex items-center justify-between gap-4 w-full text-left"
                 aria-expanded={expanded}
               >
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-lg bg-soc-surface-3">
-                    <Server className="h-5 w-5 text-accent" />
+                  <div className="p-2 rounded-lg bg-soc-surface-3">
+                    <Server className="h-4 w-4 text-slate-300" strokeWidth={1.5} />
                   </div>
-                  <div className="text-left">
+                  <div>
                     <p className="text-sm font-semibold text-slate-100">System Diagnostics Matrix</p>
-                    <p className="text-xs text-slate-500">Autonomous service health and connectivity</p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      Autonomous service health and connectivity
+                    </p>
                   </div>
                 </div>
                 <ChevronDown
-                  className={`h-5 w-5 text-slate-500 transition-transform ${expanded ? "rotate-180" : ""}`}
+                  className={`h-4 w-4 text-slate-400 transition-transform duration-150 shrink-0 ${
+                    expanded ? "rotate-180" : ""
+                  }`}
+                  strokeWidth={1.5}
                 />
               </button>
+
+              {expanded && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4 pt-4 border-t border-soc-border">
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <div
+                        key={item.label}
+                        className="flex items-center justify-between gap-4 p-3 bg-soc-surface border border-soc-border rounded-lg"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Icon className="h-4 w-4 text-slate-400 shrink-0" strokeWidth={1.5} />
+                          <span className="text-xs text-slate-300 truncate">{item.label}</span>
+                        </div>
+                        <div className="shrink-0">{item.value}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </Card>
 
-            {expanded && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-slide-up">
-                {items.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <Card key={item.label} surface={2}>
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <Icon className="h-4 w-4 text-slate-500" />
-                          <span className="text-xs text-slate-300">{item.label}</span>
-                        </div>
-                        {item.value}
-                      </div>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
-
             <Card surface={2}>
-              <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
-                <Shield className="h-3.5 w-3.5 text-accent" />
+              <div className="flex items-center gap-2 text-xs text-slate-400">
+                <Shield className="h-4 w-4 text-slate-400 shrink-0" strokeWidth={1.5} />
                 <span>
-                  Authoritative diagnostic telemetry derived under active caller credentials without administrative elevation.
+                  Authoritative diagnostic telemetry derived under active caller credentials without administrative elevation
                 </span>
               </div>
             </Card>

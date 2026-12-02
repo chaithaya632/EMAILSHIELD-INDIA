@@ -28,6 +28,10 @@ import {
   Zap,
   Server,
   Terminal,
+  Info,
+  MapPin,
+  Route,
+  Landmark,
 } from "lucide-react";
 
 type ForensicTab =
@@ -63,7 +67,7 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
       setTimeout(() => setCopiedField(null), 2000);
       show("info", `Copied ${fieldName} to clipboard`);
     } catch {
-      show("error", `Clipboard permission denied while copying ${fieldName}.`);
+      show("error", `Clipboard permission denied while copying ${fieldName}`);
     }
   };
 
@@ -84,15 +88,14 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
           : `${targetCaseId}-Forensic-Report.pdf`;
       a.click();
       URL.revokeObjectURL(url);
-      show("success", `${fmt} evidence package exported.`);
+      show("success", `${fmt} evidence package exported`);
     } catch (err: any) {
-      show("error", err?.message || `Failed to export ${fmt} package.`);
+      show("error", err?.message || `Failed to export ${fmt} package`);
     } finally {
       setExportingFmt(null);
     }
   };
 
-  const isClean = result.risk_status === "clean";
   const auth = result.auth_alignment;
   const infra = result.infrastructure_intel;
   const domRep = result.domain_reputation;
@@ -103,204 +106,172 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
   const iocs = result.indicators || [];
   const atts = result.attachments || [];
 
+  const verdict =
+    result.risk_status === "clean"
+      ? {
+          accentBorder: "border-l-severity-clean",
+          pillClass: "bg-severity-clean-bg/50 text-emerald-300 border border-severity-clean/30",
+          PillIcon: CheckCircle2,
+          pillLabel: "Verified clean",
+          HeadlineIcon: ShieldCheck,
+          headlineIconColor: "text-severity-clean",
+          headline: "Status: This email is safe to open",
+          summary:
+            result.plain_language_summary ||
+            "EMAILSHIELD analyzed this message. No signs of phishing, executive impersonation, malicious attachments, or spoofed senders were detected.",
+          scoreColor: "text-slate-100",
+          dmarcColor: "text-emerald-300",
+          defaultDmarc: "PASS",
+          defaultIp: "Authoritative",
+          fourthLabel: "Domain reputation",
+          fourthValue: domRep?.domain_age_days
+            ? `${domRep.domain_age_days}d (${Math.floor(domRep.domain_age_days / 365)}y)`
+            : "Established",
+          fourthColor: "text-slate-300",
+        }
+      : result.risk_status === "suspicious"
+      ? {
+          accentBorder: "border-l-severity-suspicious",
+          pillClass: "bg-severity-suspicious-bg/50 text-amber-300 border border-severity-suspicious/30",
+          PillIcon: AlertTriangle,
+          pillLabel: "Suspicious activity",
+          HeadlineIcon: AlertCircle,
+          headlineIconColor: "text-severity-suspicious",
+          headline: "Status: Suspicious — proceed with caution",
+          summary: result.plain_language_summary,
+          scoreColor: "text-amber-300",
+          dmarcColor: "text-amber-300",
+          defaultDmarc: "NONE",
+          defaultIp: "Unavailable",
+          fourthLabel: "Threat vectors",
+          fourthValue: `${findings.length} rule findings`,
+          fourthColor: "text-amber-300",
+        }
+      : {
+          accentBorder: "border-l-severity-critical",
+          pillClass: "bg-severity-critical-bg/50 text-red-300 border border-severity-critical/30",
+          PillIcon: AlertTriangle,
+          pillLabel: "Threat detected",
+          HeadlineIcon: ShieldAlert,
+          headlineIconColor: "text-severity-critical",
+          headline: "Status: This email is unsafe",
+          summary:
+            result.plain_language_summary ||
+            "Action required: do not click links, do not download attachments, and do not send money or reply to this sender.",
+          scoreColor: "text-red-300",
+          dmarcColor: "text-amber-300",
+          defaultDmarc: "FAIL",
+          defaultIp: "Suspect hop",
+          fourthLabel: "Threat vectors",
+          fourthValue: `${findings.length} rule violations`,
+          fourthColor: "text-red-300",
+        };
+
+  const PillIcon = verdict.PillIcon;
+  const HeadlineIcon = verdict.HeadlineIcon;
+
   return (
     <div className="space-y-6">
-      {/* PROMINENT USER-FRIENDLY HERO CARD */}
-      {isClean ? (
-        <div className="rounded-xl p-5 border-2 border-emerald-500/80 bg-gradient-to-r from-emerald-950/80 via-emerald-900/40 to-soc-surface-2 shadow-lg shadow-emerald-950/40 space-y-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2.5">
-              <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-500 text-slate-950 flex items-center gap-1.5 shadow-sm">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Verified Clean</span>
-              </span>
-              <span className="text-xs text-emerald-300 font-medium">
-                Case: {result.case_id || result.uid}
-              </span>
-            </div>
-            <SeverityBadge severity="clean" size="md" />
+      {/* Verdict Hero Card */}
+      <div
+        className={`rounded-xl p-5 bg-soc-surface-2 border border-soc-border border-l-4 ${verdict.accentBorder} space-y-4`}
+      >
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-3">
+            <span
+              className={`inline-flex items-center gap-2 px-3 py-1 rounded-md text-xs font-medium ${verdict.pillClass}`}
+            >
+              <PillIcon className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+              <span>{verdict.pillLabel}</span>
+            </span>
+            <span className="text-xs text-slate-400 font-medium tabular-nums">
+              Case: {result.case_id || result.uid}
+            </span>
           </div>
-
-          <div>
-            <h2 className="text-lg md:text-xl font-bold text-emerald-100 flex items-center gap-2">
-              <ShieldCheck className="h-6 w-6 text-emerald-400 shrink-0" />
-              <span>STATUS: THIS EMAIL IS SAFE TO OPEN</span>
-            </h2>
-            <p className="text-xs md:text-sm text-emerald-200/90 mt-1 max-w-4xl">
-              {result.plain_language_summary ||
-                "EMAILSHIELD analyzed this message. No signs of phishing, executive impersonation, malicious attachments, or spoofed senders were detected."}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-emerald-500/20 text-xs">
-            <div>
-              <span className="text-emerald-400/80 block text-[0.6875rem]">Risk Score</span>
-              <span className="font-mono font-bold text-white">
-                {result.risk_score} / 100
-              </span>
-            </div>
-            <div>
-              <span className="text-emerald-400/80 block text-[0.6875rem]">Effective DMARC</span>
-              <span className="font-mono font-bold text-emerald-300">
-                {auth?.effective_dmarc || "PASS"}
-              </span>
-            </div>
-            <div>
-              <span className="text-emerald-400/80 block text-[0.6875rem]">Originating IP</span>
-              <span className="font-mono text-slate-200">
-                {infra?.origin_ip || "Authoritative"} {infra?.flag}
-              </span>
-            </div>
-            <div>
-              <span className="text-emerald-400/80 block text-[0.6875rem]">Domain Reputation</span>
-              <span className="font-medium text-slate-200">
-                {domRep?.domain_age_days
-                  ? `${domRep.domain_age_days}d (${Math.floor(domRep.domain_age_days / 365)}y)`
-                  : "Established"}
-              </span>
-            </div>
-          </div>
+          <SeverityBadge severity={result.risk_status} size="md" />
         </div>
-      ) : result.risk_status === "suspicious" ? (
-        <div className="rounded-xl p-5 border-2 border-amber-500/70 bg-gradient-to-r from-amber-950/70 via-amber-900/30 to-soc-surface-2 shadow-lg shadow-amber-950/30 space-y-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2.5">
-              <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-amber-400 text-slate-950 flex items-center gap-1.5 shadow-sm">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>Suspicious Activity</span>
-              </span>
-              <span className="text-xs text-amber-300 font-medium">
-                Case: {result.case_id || result.uid}
-              </span>
-            </div>
-            <SeverityBadge severity={result.risk_status} size="md" />
+
+        <div>
+          <h2 className="text-lg md:text-xl font-semibold text-slate-100 flex items-center gap-2">
+            <HeadlineIcon
+              className={`h-4 w-4 ${verdict.headlineIconColor} shrink-0`}
+              strokeWidth={1.5}
+            />
+            <span>{verdict.headline}</span>
+          </h2>
+          {verdict.summary && (
+            <p className="text-xs md:text-sm text-slate-300 mt-1 max-w-4xl leading-relaxed">
+              {verdict.summary}
+            </p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3 border-t border-soc-border text-xs">
+          <div>
+            <span className="text-slate-400 font-medium block text-xs">Risk score</span>
+            <span className={`font-semibold tabular-nums mt-1 block ${verdict.scoreColor}`}>
+              {result.risk_score} / 100
+            </span>
           </div>
           <div>
-            <h2 className="text-lg md:text-xl font-bold text-amber-100 flex items-center gap-2">
-              <AlertCircle className="h-6 w-6 text-amber-400 shrink-0" />
-              <span>STATUS: SUSPICIOUS — PROCEED WITH CAUTION</span>
-            </h2>
-            <p className="text-xs md:text-sm text-amber-200/90 mt-1 max-w-4xl">
-              {result.plain_language_summary}
-            </p>
+            <span className="text-slate-400 font-medium block text-xs">Effective DMARC</span>
+            <span className={`font-medium mt-1 block ${verdict.dmarcColor}`}>
+              {auth?.effective_dmarc || verdict.defaultDmarc}
+            </span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-amber-500/20 text-xs">
-            <div>
-              <span className="text-amber-400/80 block text-[0.6875rem]">Risk Score</span>
-              <span className="font-mono font-bold text-amber-300">{result.risk_score} / 100</span>
-            </div>
-            <div>
-              <span className="text-amber-400/80 block text-[0.6875rem]">Effective DMARC</span>
-              <span className="font-mono font-bold text-amber-300">{auth?.effective_dmarc || "NONE"}</span>
-            </div>
-            <div>
-              <span className="text-amber-400/80 block text-[0.6875rem]">Originating IP</span>
-              <span className="font-mono text-slate-200">{infra?.origin_ip || "Unavailable"} {infra?.flag}</span>
-            </div>
-            <div>
-              <span className="text-amber-400/80 block text-[0.6875rem]">Threat Vectors</span>
-              <span className="font-medium text-amber-300">{findings.length} Rule Findings</span>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-xl p-5 border-2 border-red-500/80 bg-gradient-to-r from-red-950/80 via-red-900/40 to-soc-surface-2 shadow-lg shadow-red-950/40 space-y-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2.5">
-              <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-red-500 text-white flex items-center gap-1.5 shadow-sm">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>Threat Detected</span>
-              </span>
-              <span className="text-xs text-red-300 font-medium">
-                Case: {result.case_id || result.uid}
-              </span>
-            </div>
-            <SeverityBadge severity={result.risk_status} size="md" />
-          </div>
-
           <div>
-            <h2 className="text-lg md:text-xl font-bold text-red-100 flex items-center gap-2">
-              <ShieldAlert className="h-6 w-6 text-red-400 shrink-0" />
-              <span>STATUS: THIS EMAIL IS UNSAFE / DANGEROUS</span>
-            </h2>
-            <p className="text-xs md:text-sm text-red-200/90 mt-1 max-w-4xl">
-              {result.plain_language_summary ||
-                "Action Required: Do NOT click links, do NOT download attachments, and do NOT send money or reply to this sender."}
-            </p>
+            <span className="text-slate-400 font-medium block text-xs">Originating IP</span>
+            <span className="font-mono text-slate-100 mt-1 block">
+              {infra?.origin_ip || verdict.defaultIp}
+            </span>
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-red-500/20 text-xs">
-            <div>
-              <span className="text-red-400/80 block text-[0.6875rem]">Risk Score</span>
-              <span className="font-mono font-bold text-red-400">
-                {result.risk_score} / 100
-              </span>
-            </div>
-            <div>
-              <span className="text-red-400/80 block text-[0.6875rem]">Effective DMARC</span>
-              <span className="font-mono font-bold text-amber-300">
-                {auth?.effective_dmarc || "FAIL"}
-              </span>
-            </div>
-            <div>
-              <span className="text-red-400/80 block text-[0.6875rem]">Originating IP</span>
-              <span className="font-mono text-slate-200">
-                {infra?.origin_ip || "Suspect Hop"} {infra?.flag}
-              </span>
-            </div>
-            <div>
-              <span className="text-red-400/80 block text-[0.6875rem]">Threat Vectors</span>
-              <span className="font-medium text-red-300">
-                {findings.length} Rule Violations
-              </span>
-            </div>
+          <div>
+            <span className="text-slate-400 font-medium block text-xs">{verdict.fourthLabel}</span>
+            <span className={`font-medium tabular-nums mt-1 block ${verdict.fourthColor}`}>
+              {verdict.fourthValue}
+            </span>
           </div>
         </div>
-      )}
+      </div>
 
       {/* Email Metadata Top Bar */}
       <Card surface={2}>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
           <div>
-            <span className="text-slate-500 uppercase font-semibold text-[0.625rem] tracking-wider block">
+            <span className="font-medium text-xs text-slate-400 block">
               Sender (Header-From)
             </span>
-            <p className="font-mono text-slate-200 truncate mt-0.5" title={result.sender}>
+            <p className="font-mono text-slate-100 truncate mt-1" title={result.sender}>
               {result.sender}
             </p>
           </div>
           <div>
-            <span className="text-slate-500 uppercase font-semibold text-[0.625rem] tracking-wider block">
-              Subject
-            </span>
-            <p className="text-slate-200 truncate mt-0.5" title={result.subject}>
+            <span className="font-medium text-xs text-slate-400 block">Subject</span>
+            <p className="text-slate-100 truncate mt-1" title={result.subject}>
               {result.subject}
             </p>
           </div>
           <div>
-            <span className="text-slate-500 uppercase font-semibold text-[0.625rem] tracking-wider block">
-              Date & Timestamp
-            </span>
-            <p className="text-slate-200 mt-0.5">{formatDate(result.date)}</p>
+            <span className="font-medium text-xs text-slate-400 block">Date & timestamp</span>
+            <p className="text-slate-300 tabular-nums mt-1">{formatDate(result.date)}</p>
           </div>
           <div>
-            <span className="text-slate-500 uppercase font-semibold text-[0.625rem] tracking-wider block">
-              SHA-256 Digest
-            </span>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="font-mono text-slate-400 truncate max-w-[140px]">
+            <span className="font-medium text-xs text-slate-400 block">SHA-256 digest</span>
+            <div className="flex items-center gap-2 mt-1">
+              <span className="font-mono text-slate-400 truncate max-w-[144px]">
                 {result.sha256 || "N/A"}
               </span>
               {result.sha256 && (
                 <button
+                  type="button"
                   onClick={() => copyToClipboard(result.sha256!, "SHA-256")}
-                  className="text-slate-400 hover:text-white"
+                  className="text-slate-400 hover:text-slate-100 transition-colors duration-150"
                   title="Copy SHA-256"
                 >
                   {copiedField === "SHA-256" ? (
-                    <Check className="h-3 w-3 text-status-connected" />
+                    <Check className="h-4 w-4 text-status-connected" strokeWidth={1.5} />
                   ) : (
-                    <Copy className="h-3 w-3" />
+                    <Copy className="h-4 w-4" strokeWidth={1.5} />
                   )}
                 </button>
               )}
@@ -309,14 +280,14 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
         </div>
       </Card>
 
-      {/* FORENSIC TABS NAVIGATION */}
-      <div className="flex items-center gap-1 border-b border-soc-border overflow-x-auto scrollbar-thin pb-1">
+      {/* Forensic Tabs Navigation */}
+      <div className="flex items-center gap-1 border-b border-soc-border overflow-x-auto scrollbar-thin">
         {[
           { key: "overview", label: "Overview & AI Safety", icon: Shield },
           { key: "infrastructure", label: "Dual-Card Infra & GeoIP", icon: Globe },
           { key: "authentication", label: "RFC 7489 Auth Matrix", icon: Key },
           { key: "ioc_urls", label: `IOCs & URLs (${iocs.length})`, icon: LinkIcon },
-          { key: "indian_financial", label: "🇮🇳 Indian Cyber Intel", icon: Zap },
+          { key: "indian_financial", label: "Indian Cyber Intel", icon: Zap },
           { key: "rule_findings", label: `Rule Findings (${findings.length})`, icon: FileText },
           { key: "hop_transit", label: `MTA Relay Hops (${hops.length})`, icon: Server },
           { key: "attachments", label: `Attachments (${atts.length})`, icon: Paperclip },
@@ -326,15 +297,16 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
           const isActive = activeTab === tab.key;
           return (
             <button
+              type="button"
               key={tab.key}
               onClick={() => setActiveTab(tab.key as ForensicTab)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-t-md text-xs font-semibold whitespace-nowrap transition-colors border-b-2 ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-t-md text-xs font-medium whitespace-nowrap transition-colors duration-150 border-b-2 tabular-nums ${
                 isActive
                   ? "border-accent text-accent bg-soc-surface-2"
-                  : "border-transparent text-slate-400 hover:text-slate-200 hover:bg-soc-surface-2/50"
+                  : "border-transparent text-slate-400 hover:text-slate-100 hover:bg-soc-surface-2/50"
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
+              <Icon className="h-4 w-4 shrink-0" strokeWidth={1.5} />
               <span>{tab.label}</span>
             </button>
           );
@@ -351,8 +323,8 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
               subtitle="Autonomous analysis synthesized across mail headers, cryptographic claims, and payload"
             />
             <div className="space-y-3 text-xs leading-relaxed text-slate-300">
-              <div className="p-3.5 rounded-lg bg-soc-surface border border-soc-border">
-                <p className="font-semibold text-slate-200 mb-1 text-sm">
+              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border">
+                <p className="font-medium text-slate-100 mb-1 text-sm">
                   Executive Incident Briefing
                 </p>
                 <p className="whitespace-pre-line text-slate-300">
@@ -367,109 +339,109 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
             {/* Origin Infrastructure Telemetry */}
             <Card surface={2} className="space-y-3">
               <div className="flex items-center justify-between border-b border-soc-border pb-2">
-                <h4 className="text-xs font-bold text-sky-400 uppercase tracking-wide flex items-center gap-1.5">
-                  <Globe className="h-3.5 w-3.5" />
+                <h4 className="text-sm font-medium text-slate-100 flex items-center gap-2">
+                  <Globe className="h-4 w-4 text-slate-400 shrink-0" strokeWidth={1.5} />
                   <span>Origin Infrastructure & Anonymization</span>
                 </h4>
-                <span className="text-[0.625rem] text-slate-500 font-mono">SECTION 14</span>
+                <span className="text-xs text-slate-400 font-medium tabular-nums">Section 14</span>
               </div>
 
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between items-center py-1 border-b border-soc-border/50">
-                  <span className="text-slate-400">Originating IP:</span>
-                  <span className="font-mono text-cyan-300 font-semibold flex items-center gap-1.5">
-                    {infra?.origin_ip || "Unavailable"} {infra?.flag}
+                  <span className="text-slate-400">Originating IP</span>
+                  <span className="font-mono text-slate-100 font-medium">
+                    {infra?.origin_ip || "Unavailable"}
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-1 border-b border-soc-border/50">
-                  <span className="text-slate-400">Network Location:</span>
-                  <span className="text-slate-200 font-medium">
+                  <span className="text-slate-400">Network location</span>
+                  <span className="text-slate-300 font-medium">
                     {infra?.city && infra?.country
                       ? `${infra.city}, ${infra.region ? infra.region + ", " : ""}${infra.country}`
                       : "Unavailable"}
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-1 border-b border-soc-border/50">
-                  <span className="text-slate-400">ISP / Routing Org:</span>
-                  <span className="text-slate-200 font-medium truncate max-w-[200px]" title={infra?.isp}>
+                  <span className="text-slate-400">ISP / routing org</span>
+                  <span className="text-slate-300 font-medium truncate max-w-[200px]" title={infra?.isp}>
                     {infra?.isp || "Unknown Network"} ({infra?.asn || "Unknown ASN"})
                   </span>
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                <span className="px-2 py-0.5 rounded text-[0.625rem] font-bold bg-sky-950 text-sky-300 border border-sky-800">
+              <div className="flex flex-wrap gap-2 pt-1">
+                <span className="px-2 py-1 rounded text-xs font-medium bg-soc-surface text-slate-300 border border-soc-border">
                   Cloud: {infra?.cloud_provider || "Non-Cloud / Dedicated"}
                 </span>
                 <span
-                  className={`px-2 py-0.5 rounded text-[0.625rem] font-bold border ${
+                  className={`px-2 py-1 rounded text-xs font-medium border ${
                     infra?.vpn_indicator === "DETECTED"
-                      ? "bg-red-950 text-red-300 border-red-800"
-                      : "bg-emerald-950 text-emerald-300 border-emerald-800"
+                      ? "bg-severity-critical-bg/40 text-red-300 border-severity-critical/30"
+                      : "bg-severity-clean-bg/40 text-emerald-300 border-severity-clean/30"
                   }`}
                 >
                   VPN: {infra?.vpn_indicator || "NOT_DETECTED"}
                 </span>
                 <span
-                  className={`px-2 py-0.5 rounded text-[0.625rem] font-bold border ${
+                  className={`px-2 py-1 rounded text-xs font-medium border ${
                     infra?.tor_indicator === "DETECTED"
-                      ? "bg-red-950 text-red-300 border-red-800"
-                      : "bg-emerald-950 text-emerald-300 border-emerald-800"
+                      ? "bg-severity-critical-bg/40 text-red-300 border-severity-critical/30"
+                      : "bg-severity-clean-bg/40 text-emerald-300 border-severity-clean/30"
                   }`}
                 >
                   Tor: {infra?.tor_indicator || "NOT_DETECTED"}
                 </span>
                 <span
-                  className={`px-2 py-0.5 rounded text-[0.625rem] font-bold border ${
+                  className={`px-2 py-1 rounded text-xs font-medium border ${
                     infra?.open_relay_indicator === "INDICATED"
-                      ? "bg-amber-950 text-amber-300 border-amber-800"
-                      : "bg-emerald-950 text-emerald-300 border-emerald-800"
+                      ? "bg-severity-suspicious-bg/40 text-amber-300 border-severity-suspicious/30"
+                      : "bg-severity-clean-bg/40 text-emerald-300 border-severity-clean/30"
                   }`}
                 >
                   Open Relay: {infra?.open_relay_indicator || "NOT_INDICATED"}
                 </span>
                 <span
-                  className={`px-2 py-0.5 rounded text-[0.625rem] font-bold border ${
+                  className={`px-2 py-1 rounded text-xs font-medium border ${
                     infra?.threat_feed_match === "MATCH"
-                      ? "bg-red-950 text-red-300 border-red-800"
-                      : "bg-emerald-950 text-emerald-300 border-emerald-800"
+                      ? "bg-severity-critical-bg/40 text-red-300 border-severity-critical/30"
+                      : "bg-severity-clean-bg/40 text-emerald-300 border-severity-clean/30"
                   }`}
                 >
                   Threat Feed: {infra?.threat_feed_match || "NO_MATCH"}
                 </span>
               </div>
 
-              <p className="text-[0.6875rem] text-slate-500 italic pt-1">
-                * Derived from available evidence. Provides routing context; does not prove human sender identity.
+              <p className="text-xs text-slate-400 pt-1">
+                Derived from available evidence. Provides routing context without proving sender identity.
               </p>
             </Card>
 
             {/* Domain Intelligence & DNS Exposure */}
             <Card surface={2} className="space-y-3">
               <div className="flex items-center justify-between border-b border-soc-border pb-2">
-                <h4 className="text-xs font-bold text-purple-400 uppercase tracking-wide flex items-center gap-1.5">
-                  <Server className="h-3.5 w-3.5" />
+                <h4 className="text-sm font-medium text-slate-100 flex items-center gap-2">
+                  <Server className="h-4 w-4 text-slate-400 shrink-0" strokeWidth={1.5} />
                   <span>Domain Intelligence & RDAP Exposure</span>
                 </h4>
-                <span className="text-[0.625rem] text-slate-500 font-mono">SECTION 14</span>
+                <span className="text-xs text-slate-400 font-medium tabular-nums">Section 14</span>
               </div>
 
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between items-center py-1 border-b border-soc-border/50">
-                  <span className="text-slate-400">Inspected Domain:</span>
-                  <span className="font-mono text-purple-300 font-semibold">
+                  <span className="text-slate-400">Inspected domain</span>
+                  <span className="font-mono text-slate-100 font-medium">
                     {domRep?.domain || result.sender_domain || "Unknown"}
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-1 border-b border-soc-border/50">
-                  <span className="text-slate-400">Registrar:</span>
-                  <span className="text-slate-200 font-medium truncate max-w-[200px]" title={domRep?.registrar}>
+                  <span className="text-slate-400">Registrar</span>
+                  <span className="text-slate-300 font-medium truncate max-w-[200px]" title={domRep?.registrar}>
                     {domRep?.registrar || "ICANN Accredited Registrar"}
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-1 border-b border-soc-border/50">
-                  <span className="text-slate-400">Creation Date & Age:</span>
-                  <span className="text-slate-200 font-medium">
+                  <span className="text-slate-400">Creation date & age</span>
+                  <span className="text-slate-300 font-medium tabular-nums">
                     {domRep?.creation_date || "Unknown"} (
                     {domRep?.domain_age_days !== null && domRep?.domain_age_days !== undefined
                       ? `${domRep.domain_age_days} days / ${Math.floor(domRep.domain_age_days / 365)}y`
@@ -479,23 +451,25 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-1.5 pt-1">
+              <div className="flex flex-wrap gap-2 pt-1">
                 {domRep?.is_newly_registered ? (
-                  <span className="px-2 py-0.5 rounded text-[0.625rem] font-bold bg-red-950 text-red-300 border border-red-800">
-                    🚨 NRD (&lt;30 Days Old)
+                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-severity-critical-bg/40 text-red-300 border border-severity-critical/30">
+                    <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                    <span>NRD (&lt;30 days old)</span>
                   </span>
                 ) : (
-                  <span className="px-2 py-0.5 rounded text-[0.625rem] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
-                    ✅ Established Domain (&gt;180 Days)
+                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-severity-clean-bg/40 text-emerald-300 border border-severity-clean/30">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                    <span>Established domain (&gt;180 days)</span>
                   </span>
                 )}
-                <span className="px-2 py-0.5 rounded text-[0.625rem] font-bold bg-soc-surface text-slate-300 border border-soc-border">
+                <span className="px-2 py-1 rounded text-xs font-medium bg-soc-surface text-slate-300 border border-soc-border">
                   SSRF Guard: Active
                 </span>
               </div>
 
-              <p className="text-[0.6875rem] text-slate-500 italic pt-1">
-                * Evaluated via RDAP/WHOIS heuristics and RFC-compliant MX DNS resolution.
+              <p className="text-xs text-slate-400 pt-1">
+                Evaluated via RDAP/WHOIS heuristics and RFC-compliant MX DNS resolution
               </p>
             </Card>
           </div>
@@ -512,57 +486,58 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
             />
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs mb-4">
-              <div className="p-3 rounded-lg bg-soc-surface border border-soc-border">
-                <span className="text-slate-500 block text-[0.625rem] uppercase font-semibold">
+              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border">
+                <span className="font-medium text-xs text-slate-400 block">
                   Originating IP
                 </span>
-                <span className="text-sm font-mono font-bold text-sky-400 block mt-1">
-                  {infra?.origin_ip || "Unavailable"} {infra?.flag}
+                <span className="text-sm font-mono font-semibold text-slate-100 block mt-1">
+                  {infra?.origin_ip || "Unavailable"}
                 </span>
-                <span className="text-[0.625rem] text-slate-500 mt-0.5 block">
+                <span className="text-xs text-slate-400 mt-1 block">
                   Classification: Direct Client / Earliest Relay
                 </span>
               </div>
-              <div className="p-3 rounded-lg bg-soc-surface border border-soc-border">
-                <span className="text-slate-500 block text-[0.625rem] uppercase font-semibold">
-                  Network Location
+              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border">
+                <span className="font-medium text-xs text-slate-400 block">
+                  Network location
                 </span>
-                <span className="text-sm font-bold text-slate-200 block mt-1">
+                <span className="text-sm font-semibold text-slate-100 block mt-1">
                   {infra?.city ? `${infra.city}, ${infra.country}` : infra?.country || "Unavailable"}
                 </span>
-                <span className="text-[0.625rem] text-slate-500 mt-0.5 block">
+                <span className="text-xs text-slate-400 mt-1 block">
                   Region: {infra?.region || "Unknown"}
                 </span>
               </div>
-              <div className="p-3 rounded-lg bg-soc-surface border border-soc-border">
-                <span className="text-slate-500 block text-[0.625rem] uppercase font-semibold">
-                  ISP / Routing Org
+              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border">
+                <span className="font-medium text-xs text-slate-400 block">
+                  ISP / routing org
                 </span>
-                <span className="text-sm font-bold text-slate-200 block mt-1 truncate" title={infra?.isp}>
+                <span className="text-sm font-semibold text-slate-100 block mt-1 truncate" title={infra?.isp}>
                   {infra?.isp || "Unknown Network"}
                 </span>
-                <span className="text-[0.625rem] text-slate-500 mt-0.5 block">
+                <span className="text-xs text-slate-400 mt-1 block">
                   ASN: {infra?.asn || "Unknown"}
                 </span>
               </div>
-              <div className="p-3 rounded-lg bg-soc-surface border border-soc-border">
-                <span className="text-slate-500 block text-[0.625rem] uppercase font-semibold">
-                  Hosting Model
+              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border">
+                <span className="font-medium text-xs text-slate-400 block">
+                  Hosting model
                 </span>
-                <span className="text-sm font-bold text-slate-200 block mt-1">
+                <span className="text-sm font-semibold text-slate-100 block mt-1">
                   {infra?.cloud_provider || "Dedicated / Local"}
                 </span>
-                <span className="text-[0.625rem] text-slate-500 mt-0.5 block">
+                <span className="text-xs text-slate-400 mt-1 block">
                   Botnet Threat: {infra?.botnet_indicator || "NOT_INDICATED"}
                 </span>
               </div>
             </div>
 
-            {/* 🗺️ Approximate Infrastructure GeoIP Map */}
+            {/* Approximate Infrastructure GeoIP Map */}
             {infra?.latitude != null && infra?.longitude != null && (
-              <div className="space-y-2">
-                <h4 className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                  🗺️ Approximate Infrastructure Mapping
+              <div className="space-y-2 mb-4">
+                <h4 className="text-xs font-medium text-slate-300 flex items-center gap-2">
+                  <MapPin className="h-4 w-4 text-slate-400 shrink-0" strokeWidth={1.5} />
+                  <span>Approximate Infrastructure Mapping</span>
                 </h4>
                 <GeoIPMapDynamic
                   markers={[
@@ -579,15 +554,15 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
                   height="380px"
                 />
                 {infra.accuracy_radius_km != null && (
-                  <p className="text-[0.625rem] text-slate-500 italic">
-                    Accuracy Radius: ~{infra.accuracy_radius_km} km (network-level approximation)
+                  <p className="text-xs text-slate-400 tabular-nums">
+                    Accuracy radius: ~{infra.accuracy_radius_km} km (network-level approximation)
                   </p>
                 )}
               </div>
             )}
 
-            <div className="p-3.5 rounded-lg bg-soc-surface border border-soc-border space-y-2">
-              <h4 className="text-xs font-semibold text-slate-300">
+            <div className="p-4 rounded-lg bg-soc-surface border border-soc-border space-y-2">
+              <h4 className="text-xs font-medium text-slate-100">
                 Forensic Attribution & GeoIP Notice
               </h4>
               <p className="text-xs text-slate-400 leading-relaxed">
@@ -611,44 +586,44 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
             />
 
             {/* 4 Metric Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs mb-6">
-              <div className="p-3 rounded-lg bg-soc-surface border border-soc-border">
-                <span className="text-slate-500 block text-[0.625rem] uppercase font-semibold">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs mb-6">
+              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border">
+                <span className="font-medium text-xs text-slate-400 block">
                   Effective DMARC
                 </span>
                 <span
-                  className={`text-sm font-bold font-mono block mt-1 ${
+                  className={`text-sm font-semibold block mt-1 ${
                     auth?.effective_dmarc === "PASS" || auth?.effective_dmarc?.includes("Delegated")
-                      ? "text-emerald-400"
+                      ? "text-emerald-300"
                       : auth?.effective_dmarc?.includes("Unverified")
-                      ? "text-amber-400"
-                      : "text-red-400"
+                      ? "text-amber-300"
+                      : "text-red-300"
                   }`}
                 >
                   {auth?.effective_dmarc || "NONE"}
                 </span>
               </div>
-              <div className="p-3 rounded-lg bg-soc-surface border border-soc-border">
-                <span className="text-slate-500 block text-[0.625rem] uppercase font-semibold">
-                  SPF Result
+              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border">
+                <span className="font-medium text-xs text-slate-400 block">
+                  SPF result
                 </span>
-                <span className="text-sm font-bold font-mono text-slate-200 block mt-1">
+                <span className="text-sm font-semibold text-slate-100 block mt-1">
                   {auth?.spf_result?.toUpperCase() || "NONE"} ({auth?.spf_alignment_status || "UNALIGNED"})
                 </span>
               </div>
-              <div className="p-3 rounded-lg bg-soc-surface border border-soc-border">
-                <span className="text-slate-500 block text-[0.625rem] uppercase font-semibold">
-                  DKIM Result
+              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border">
+                <span className="font-medium text-xs text-slate-400 block">
+                  DKIM result
                 </span>
-                <span className="text-sm font-bold font-mono text-slate-200 block mt-1">
+                <span className="text-sm font-semibold text-slate-100 block mt-1">
                   {auth?.dkim_result?.toUpperCase() || "NONE"} ({auth?.dkim_alignment_status || "UNALIGNED"})
                 </span>
               </div>
-              <div className="p-3 rounded-lg bg-soc-surface border border-soc-border">
-                <span className="text-slate-500 block text-[0.625rem] uppercase font-semibold">
-                  DMARC Header Claim
+              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border">
+                <span className="font-medium text-xs text-slate-400 block">
+                  DMARC header claim
                 </span>
-                <span className="text-sm font-bold font-mono text-slate-200 block mt-1">
+                <span className="text-sm font-semibold text-slate-100 block mt-1">
                   {auth?.dmarc_result?.toUpperCase() || "NONE"}
                 </span>
               </div>
@@ -658,66 +633,70 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead>
-                  <tr className="border-b border-soc-border text-slate-400 font-semibold">
-                    <th className="pb-2">Protocol Layer</th>
-                    <th className="pb-2">Inspected Domain / Identity</th>
-                    <th className="pb-2">Cryptographic Result</th>
-                    <th className="pb-2">RFC 7489 Alignment Status</th>
+                  <tr className="border-b border-soc-border text-slate-400 font-medium">
+                    <th className="pb-2">Protocol layer</th>
+                    <th className="pb-2">Inspected domain / identity</th>
+                    <th className="pb-2">Cryptographic result</th>
+                    <th className="pb-2">RFC 7489 alignment status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-soc-border/50 font-mono">
+                <tbody className="divide-y divide-soc-border/50">
                   <tr>
-                    <td className="py-2.5 text-slate-300 font-sans font-medium">Header-From</td>
-                    <td className="py-2.5 text-purple-300">
+                    <td className="py-3 text-slate-300 font-medium">Header-From</td>
+                    <td className="py-3 font-mono text-slate-100">
                       {auth?.header_from_domain || "Not Available"}
                     </td>
-                    <td className="py-2.5 text-slate-400">Visible Identity Target</td>
-                    <td className="py-2.5 text-slate-400 font-sans">Reference Identity</td>
+                    <td className="py-3 text-slate-400">Visible Identity Target</td>
+                    <td className="py-3 text-slate-400">Reference Identity</td>
                   </tr>
                   <tr>
-                    <td className="py-2.5 text-slate-300 font-sans font-medium">
+                    <td className="py-3 text-slate-300 font-medium">
                       Envelope-From (Return-Path)
                     </td>
-                    <td className="py-2.5 text-sky-300">
+                    <td className="py-3 font-mono text-slate-100">
                       {auth?.envelope_from_domain || auth?.envelope_from || "Not Available"}
                     </td>
-                    <td className="py-2.5 uppercase text-slate-200">
+                    <td className="py-3 uppercase text-slate-100">
                       {auth?.spf_result || "none"}
                     </td>
-                    <td className="py-2.5 font-sans">
+                    <td className="py-3">
                       {auth?.spf_aligned ? (
-                        <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                          <CheckCircle2 className="h-3 w-3" /> Aligned with Header-From
+                        <span className="text-emerald-300 font-medium flex items-center gap-2">
+                          <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                          <span>Aligned with Header-From</span>
                         </span>
                       ) : auth?.spf_alignment_status === "NOT_DETERMINABLE" ? (
-                        <span className="text-slate-500">Not determinable from headers</span>
+                        <span className="text-slate-400">Not determinable from headers</span>
                       ) : (
-                        <span className="text-amber-400 font-semibold flex items-center gap-1">
-                          <AlertTriangle className="h-3 w-3" /> Unaligned (Bypass Risk)
+                        <span className="text-amber-300 font-medium flex items-center gap-2">
+                          <AlertTriangle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                          <span>Unaligned (Bypass Risk)</span>
                         </span>
                       )}
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-2.5 text-slate-300 font-sans font-medium">
+                    <td className="py-3 text-slate-300 font-medium">
                       DKIM Signature (d=)
                     </td>
-                    <td className="py-2.5 text-amber-300">
+                    <td className="py-3 font-mono text-slate-100">
                       {auth?.dkim_signing_domain || "Not Available"}
                     </td>
-                    <td className="py-2.5 uppercase text-slate-200">
+                    <td className="py-3 uppercase text-slate-100">
                       {auth?.dkim_result || "none"}
                     </td>
-                    <td className="py-2.5 font-sans">
+                    <td className="py-3">
                       {auth?.dkim_aligned ? (
-                        <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                          <CheckCircle2 className="h-3 w-3" /> Aligned with Header-From
+                        <span className="text-emerald-300 font-medium flex items-center gap-2">
+                          <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                          <span>Aligned with Header-From</span>
                         </span>
                       ) : auth?.dkim_alignment_status === "NOT_DETERMINABLE" ? (
-                        <span className="text-slate-500">Not determinable from headers</span>
+                        <span className="text-slate-400">Not determinable from headers</span>
                       ) : (
-                        <span className="text-slate-400 flex items-center gap-1">
-                          <span>ℹ️ Delegated ESP / Unaligned</span>
+                        <span className="text-slate-400 flex items-center gap-2">
+                          <Info className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                          <span>Delegated ESP / Unaligned</span>
                         </span>
                       )}
                     </td>
@@ -728,9 +707,9 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
 
             {/* Cryptographic Reason / Advisory */}
             {auth?.reason && (
-              <div className="mt-4 p-3 rounded-lg bg-soc-surface border border-soc-border text-xs text-slate-300">
-                <span className="font-semibold text-slate-200 block mb-0.5">
-                  RFC Alignment Assessment:
+              <div className="mt-4 p-4 rounded-lg bg-soc-surface border border-soc-border text-xs text-slate-300">
+                <span className="font-medium text-slate-100 block mb-1">
+                  RFC Alignment Assessment
                 </span>
                 <p>{auth.reason}</p>
               </div>
@@ -750,32 +729,32 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
             />
 
             {urls.length === 0 ? (
-              <p className="text-xs text-slate-500 py-2">No external hyperlinks found in email body.</p>
+              <p className="text-xs text-slate-400 py-2">No external hyperlinks found in email body</p>
             ) : (
               <div className="space-y-3">
                 {urls.map((u, i) => (
                   <div
                     key={i}
-                    className="p-3.5 rounded-lg bg-soc-surface border border-soc-border space-y-2 text-xs"
+                    className="p-4 rounded-lg bg-soc-surface border border-soc-border space-y-2 text-xs"
                   >
                     <div className="flex items-center justify-between flex-wrap gap-2">
-                      <span className="font-mono font-bold text-sky-400 text-sm">
+                      <span className="font-mono font-medium text-slate-100 text-sm">
                         {u.domain || "Unknown Domain"}
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded text-[0.6875rem] font-bold uppercase tracking-wider ${
+                        className={`px-2 py-1 rounded text-xs font-medium border ${
                           u.risk_level === "CRITICAL"
-                            ? "bg-red-950 text-red-400 border border-red-800"
+                            ? "bg-severity-critical-bg/40 text-red-300 border-severity-critical/30"
                             : u.risk_level === "HIGH"
-                            ? "bg-amber-950 text-amber-400 border border-amber-800"
-                            : "bg-emerald-950 text-emerald-400 border border-emerald-800"
+                            ? "bg-severity-suspicious-bg/40 text-amber-300 border-severity-suspicious/30"
+                            : "bg-severity-clean-bg/40 text-emerald-300 border-severity-clean/30"
                         }`}
                       >
                         {u.threat_category} — {u.risk_level}
                       </span>
                     </div>
 
-                    <div className="bg-soc-surface-2 p-2 rounded font-mono text-[0.6875rem] text-slate-300 break-all">
+                    <div className="bg-soc-surface-2 p-2 rounded font-mono text-xs text-slate-300 break-all">
                       {u.defanged_url || u.url}
                     </div>
                   </div>
@@ -792,25 +771,25 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
             />
 
             {iocs.length === 0 ? (
-              <p className="text-xs text-slate-500 py-2">No indicators extracted.</p>
+              <p className="text-xs text-slate-400 py-2">No indicators extracted</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead>
-                    <tr className="border-b border-soc-border text-slate-400 font-semibold">
-                      <th className="pb-2">IOC Type</th>
-                      <th className="pb-2">Value (Defanged)</th>
-                      <th className="pb-2">Threat Band</th>
+                    <tr className="border-b border-soc-border text-slate-400 font-medium">
+                      <th className="pb-2">IOC type</th>
+                      <th className="pb-2">Value (defanged)</th>
+                      <th className="pb-2">Threat band</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-soc-border/50 font-mono">
+                  <tbody className="divide-y divide-soc-border/50">
                     {iocs.map((ioc, idx) => (
                       <tr key={idx}>
-                        <td className="py-2 uppercase text-accent font-sans font-medium">
+                        <td className="py-2 uppercase text-accent font-medium">
                           {ioc.type}
                         </td>
-                        <td className="py-2 text-slate-200 select-all">{ioc.value}</td>
-                        <td className="py-2 font-sans">
+                        <td className="py-2 font-mono text-slate-100 select-all">{ioc.value}</td>
+                        <td className="py-2">
                           <SeverityBadge severity={ioc.risk || "clean"} size="sm" />
                         </td>
                       </tr>
@@ -828,93 +807,100 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
         <div className="space-y-4">
           <Card surface={2}>
             <CardHeader
-              title="🇮🇳 Indian Cyber Financial Intelligence (UPI & Banking Routes)"
+              title="Indian Cyber Financial Intelligence (UPI & Banking Routes)"
               subtitle="Detection of Unified Payments Interface (UPI) VPAs, IFSC bank clearing codes, and extortion lures"
             />
 
             {indianFin?.detected ? (
               <div className="space-y-4">
-                <div className="p-3 rounded-lg bg-amber-950/40 border border-amber-800 text-amber-200 text-xs">
-                  ⚠️ <b>Active Indian Financial Indicators Detected:</b> This email contains domestic
-                  payment collection artifacts often associated with extortion, fake challan, or KYC
-                  suspension frauds.
+                <div className="p-4 rounded-lg bg-severity-suspicious-bg/30 border border-severity-suspicious/30 text-amber-200 text-xs flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 text-severity-suspicious shrink-0 mt-1" strokeWidth={1.5} />
+                  <span>
+                    <span className="font-medium text-slate-100">Active Indian Financial Indicators Detected:</span>{" "}
+                    This email contains domestic payment collection artifacts often associated with extortion,
+                    fake challan, or KYC suspension frauds.
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                   {/* Suspect UPI VPAs */}
-                  <div className="p-3.5 rounded-lg bg-soc-surface border border-soc-border space-y-2">
-                    <h4 className="font-semibold text-sky-400 flex items-center gap-1.5">
-                      <Zap className="h-3.5 w-3.5" />
+                  <div className="p-4 rounded-lg bg-soc-surface border border-soc-border space-y-2">
+                    <h4 className="font-medium text-slate-100 flex items-center gap-2">
+                      <Zap className="h-4 w-4 text-slate-400 shrink-0" strokeWidth={1.5} />
                       <span>Suspect UPI Handles (VPAs)</span>
                     </h4>
                     {indianFin.upi_handles.length > 0 ? (
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         {indianFin.upi_handles.map((vpa, i) => (
                           <div
                             key={i}
-                            className="flex items-center justify-between p-2 rounded bg-soc-surface-2 font-mono text-cyan-300"
+                            className="flex items-center justify-between p-2 rounded bg-soc-surface-2 font-mono text-slate-100"
                           >
                             <span>{vpa}</span>
                             <button
+                              type="button"
                               onClick={() => copyToClipboard(vpa, "UPI VPA")}
-                              className="text-slate-400 hover:text-white"
+                              className="text-slate-400 hover:text-slate-100 transition-colors duration-150"
+                              aria-label={`Copy UPI VPA ${vpa}`}
                             >
-                              <Copy className="h-3.5 w-3.5" />
+                              <Copy className="h-4 w-4" strokeWidth={1.5} />
                             </button>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-slate-500">No UPI VPAs extracted.</p>
+                      <p className="text-slate-400">No UPI VPAs extracted</p>
                     )}
                   </div>
 
                   {/* IFSC & Bank Routes */}
-                  <div className="p-3.5 rounded-lg bg-soc-surface border border-soc-border space-y-2">
-                    <h4 className="font-semibold text-emerald-400 flex items-center gap-1.5">
-                      <Server className="h-3.5 w-3.5" />
+                  <div className="p-4 rounded-lg bg-soc-surface border border-soc-border space-y-2">
+                    <h4 className="font-medium text-slate-100 flex items-center gap-2">
+                      <Landmark className="h-4 w-4 text-slate-400 shrink-0" strokeWidth={1.5} />
                       <span>Banking Routes & IFSC Codes</span>
                     </h4>
                     {indianFin.ifsc_codes.length > 0 ? (
-                      <div className="space-y-1.5">
+                      <div className="space-y-2">
                         {indianFin.ifsc_codes.map((ifsc, i) => (
                           <div
                             key={i}
-                            className="p-2 rounded bg-soc-surface-2 font-mono text-emerald-300 text-xs"
+                            className="p-2 rounded bg-soc-surface-2 font-medium tabular-nums text-slate-100 text-xs"
                           >
                             IFSC: {ifsc}
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-slate-500">No IFSC codes identified.</p>
+                      <p className="text-slate-400">No IFSC codes identified</p>
                     )}
                   </div>
                 </div>
 
                 {/* Fraud Lures */}
                 {indianFin.urgency_lures.length > 0 && (
-                  <div className="p-3.5 rounded-lg bg-soc-surface border border-soc-border space-y-2 text-xs">
-                    <h4 className="font-semibold text-red-400">
-                      Detected Coercion & Urgency Fraud Lures:
+                  <div className="p-4 rounded-lg bg-soc-surface border border-soc-border space-y-2 text-xs">
+                    <h4 className="font-medium text-slate-100">
+                      Detected Coercion & Urgency Fraud Lures
                     </h4>
                     <div className="flex flex-wrap gap-2">
                       {indianFin.urgency_lures.map((lure, i) => (
                         <span
                           key={i}
-                          className="px-2.5 py-1 rounded bg-red-950/60 border border-red-800 text-red-300 font-medium"
+                          className="inline-flex items-center gap-2 px-3 py-1 rounded bg-severity-critical-bg/40 border border-severity-critical/30 text-red-300 font-medium"
                         >
-                          ⚠️ {lure}
+                          <AlertTriangle className="h-4 w-4 text-severity-critical shrink-0" strokeWidth={1.5} />
+                          <span>{lure}</span>
                         </span>
                       ))}
                     </div>
                   </div>
                 )}
 
-                <div className="p-3 rounded bg-soc-surface border border-soc-border text-xs text-slate-400 flex items-center justify-between flex-wrap gap-3">
+                <div className="p-4 rounded-lg bg-soc-surface border border-soc-border text-xs text-slate-400 flex items-center justify-between flex-wrap gap-3">
                   <span>
-                    <b>Legal Evidence Reference:</b> Formatted in accordance with Section 63(4)(c) of the
-                    Bharatiya Sakshya Adhiniyam, 2023 (BSA) for direct cybercrime.gov.in / NCRP complaint filing.
+                    <span className="font-medium text-slate-100">Legal Evidence Reference:</span> Formatted in
+                    accordance with Section 63(4)(c) of the Bharatiya Sakshya Adhiniyam, 2023 (BSA) for direct
+                    cybercrime.gov.in / NCRP complaint filing.
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
                     <Button
@@ -937,8 +923,12 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
                 </div>
               </div>
             ) : (
-              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border text-xs text-slate-400">
-                ✅ No Indian banking artifacts, UPI VPAs, IFSC clearing codes, or extortion phrases detected in this message.
+              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border text-xs text-slate-300 flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-severity-clean shrink-0" strokeWidth={1.5} />
+                <span>
+                  No Indian banking artifacts, UPI VPAs, IFSC clearing codes, or extortion phrases detected in
+                  this message
+                </span>
               </div>
             )}
           </Card>
@@ -955,27 +945,28 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
             />
 
             {findings.length === 0 ? (
-              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border text-xs text-emerald-400">
-                ✅ Zero rule violations triggered. All security heuristics passed cleanly.
+              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border text-xs text-emerald-300 flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-severity-clean shrink-0" strokeWidth={1.5} />
+                <span>Zero rule violations triggered; all security heuristics passed</span>
               </div>
             ) : (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 {findings.map((f, i) => (
                   <div
                     key={i}
-                    className="p-3.5 rounded-lg bg-soc-surface border border-soc-border flex items-start justify-between gap-3 text-xs"
+                    className="p-4 rounded-lg bg-soc-surface border border-soc-border flex items-start justify-between gap-3 text-xs"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-accent">{f.rule_id}</span>
-                        <span className="font-semibold text-slate-200">{f.title}</span>
+                        <span className="font-medium tabular-nums text-accent">{f.rule_id}</span>
+                        <span className="font-medium text-slate-100">{f.title}</span>
                       </div>
                       <p className="text-slate-400 leading-relaxed">{f.finding}</p>
                     </div>
                     <div className="shrink-0 flex flex-col items-end gap-1">
                       <SeverityBadge severity={f.severity} size="sm" />
                       {f.score_penalty > 0 && (
-                        <span className="font-mono text-red-400 font-bold text-[0.6875rem]">
+                        <span className="font-medium tabular-nums text-red-300 text-xs">
                           +{f.score_penalty} pts
                         </span>
                       )}
@@ -997,27 +988,36 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
               subtitle="Sequential mail transfer agent delays and IP relay chain"
             />
 
-            {/* ✈️ Relay Flight Path Map */}
+            {/* Relay Flight Path Map */}
             {(() => {
               const hopMarkers: GeoIPMapMarker[] = hops
                 .filter((h: any) => h.latitude != null && h.longitude != null)
                 .map((h: any, i: number, arr: any[]) => ({
                   lat: h.latitude as number,
                   lon: h.longitude as number,
-                  label: i === 0 ? "Origin MTA" : i === arr.length - 1 ? "Destination Gateway" : `Relay Hop #${h.hop}`,
+                  label:
+                    i === 0
+                      ? "Origin MTA"
+                      : i === arr.length - 1
+                      ? "Destination Gateway"
+                      : `Relay Hop #${h.hop}`,
                   ip: h.ip || "Unknown",
-                  role: (i === 0 ? "origin" : i === arr.length - 1 ? "destination" : "relay") as "origin" | "relay" | "destination",
+                  role: (i === 0 ? "origin" : i === arr.length - 1 ? "destination" : "relay") as
+                    | "origin"
+                    | "relay"
+                    | "destination",
                   details: `Hop #${h.hop} — ${h.from_mta || "Unknown"} → ${h.by_mta || "Unknown"}`,
                 }));
               return hopMarkers.length >= 2 ? (
                 <div className="space-y-2 mb-4">
-                  <h4 className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                    ✈️ Hop-by-Hop Relay Flight Path Map
+                  <h4 className="text-xs font-medium text-slate-300 flex items-center gap-2">
+                    <Route className="h-4 w-4 text-slate-400 shrink-0" strokeWidth={1.5} />
+                    <span>Hop-by-Hop Relay Flight Path Map</span>
                   </h4>
                   <GeoIPMapDynamic
                     markers={hopMarkers}
                     zoom={3}
-                    height="350px"
+                    height="360px"
                     showFlightPath={true}
                   />
                 </div>
@@ -1025,12 +1025,12 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
             })()}
 
             {hops.length === 0 ? (
-              <p className="text-xs text-slate-500 py-2">No relay transit headers available.</p>
+              <p className="text-xs text-slate-400 py-2">No relay transit headers available</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left">
                   <thead>
-                    <tr className="border-b border-soc-border text-slate-400 font-semibold">
+                    <tr className="border-b border-soc-border text-slate-400 font-medium">
                       <th className="pb-2">Hop</th>
                       <th className="pb-2">From MTA</th>
                       <th className="pb-2">By MTA</th>
@@ -1038,18 +1038,18 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
                       <th className="pb-2">Delay (Δt)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-soc-border/50 font-mono">
+                  <tbody className="divide-y divide-soc-border/50">
                     {hops.map((h, i) => (
                       <tr key={i}>
-                        <td className="py-2.5 font-bold text-accent">#{h.hop}</td>
-                        <td className="py-2.5 text-slate-300 truncate max-w-[180px]" title={h.from_mta}>
+                        <td className="py-3 font-medium tabular-nums text-accent">#{h.hop}</td>
+                        <td className="py-3 font-mono text-slate-300 truncate max-w-[180px]" title={h.from_mta}>
                           {h.from_mta || "Unknown"}
                         </td>
-                        <td className="py-2.5 text-slate-300 truncate max-w-[180px]" title={h.by_mta}>
+                        <td className="py-3 font-mono text-slate-300 truncate max-w-[180px]" title={h.by_mta}>
                           {h.by_mta || "Unknown"}
                         </td>
-                        <td className="py-2.5 text-cyan-300">{h.ip || "—"}</td>
-                        <td className="py-2.5 text-slate-400 font-sans">{h.delay_seconds}s</td>
+                        <td className="py-3 font-mono text-slate-100">{h.ip || "—"}</td>
+                        <td className="py-3 text-slate-400 tabular-nums">{h.delay_seconds}s</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1070,25 +1070,26 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
             />
 
             {atts.length === 0 ? (
-              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border text-xs text-slate-400">
-                📎 No file attachments detected in this email.
+              <div className="p-4 rounded-lg bg-soc-surface border border-soc-border text-xs text-slate-400 flex items-center gap-2">
+                <Paperclip className="h-4 w-4 text-slate-400 shrink-0" strokeWidth={1.5} />
+                <span>No file attachments detected in this email</span>
               </div>
             ) : (
               <div className="space-y-3">
                 {atts.map((att, i) => (
                   <div
                     key={i}
-                    className="p-3.5 rounded-lg bg-soc-surface border border-soc-border flex items-center justify-between gap-3 text-xs"
+                    className="p-4 rounded-lg bg-soc-surface border border-soc-border flex items-center justify-between gap-3 text-xs"
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <Paperclip className="h-3.5 w-3.5 text-accent" />
-                        <span className="font-semibold text-slate-200">{att.filename}</span>
+                        <Paperclip className="h-4 w-4 text-slate-400 shrink-0" strokeWidth={1.5} />
+                        <span className="font-medium text-slate-100">{att.filename}</span>
                       </div>
-                      <p className="font-mono text-[0.6875rem] text-slate-400">
+                      <p className="font-mono text-xs text-slate-400">
                         SHA-256: {att.hash || "Not computed"}
                       </p>
-                      <p className="text-[0.6875rem] text-slate-500">
+                      <p className="text-xs text-slate-400 tabular-nums">
                         Type: {att.mime_type || att.content_type} • Size: {att.size} bytes
                       </p>
                     </div>
@@ -1105,35 +1106,37 @@ export function ForensicReportView({ result }: ForensicReportViewProps) {
       {activeTab === "headers" && (
         <div className="space-y-4">
           <Card surface={2}>
-            <div className="flex items-center justify-between border-b border-soc-border pb-3 mb-3">
-              <CardHeader
-                title="Raw RFC822 Headers Reference"
-                subtitle="Unfolded header audit stream for forensic chain-of-custody"
-              />
-              <button
-                onClick={() =>
-                  copyToClipboard(
-                    result.headers_text || JSON.stringify(result.headers || {}, null, 2),
-                    "Headers"
-                  )
-                }
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-soc-surface-3 text-slate-200 hover:text-white text-xs font-medium border border-soc-border transition-colors"
-              >
-                {copiedField === "Headers" ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-status-connected" />
-                    <span>Copied!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Copy Headers</span>
-                  </>
-                )}
-              </button>
-            </div>
+            <CardHeader
+              title="Raw RFC822 Headers Reference"
+              subtitle="Unfolded header audit stream for forensic chain-of-custody"
+              className="border-b border-soc-border pb-3"
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    copyToClipboard(
+                      result.headers_text || JSON.stringify(result.headers || {}, null, 2),
+                      "Headers"
+                    )
+                  }
+                >
+                  {copiedField === "Headers" ? (
+                    <>
+                      <Check className="h-4 w-4 text-status-connected" strokeWidth={1.5} />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-4 w-4" strokeWidth={1.5} />
+                      <span>Copy Headers</span>
+                    </>
+                  )}
+                </Button>
+              }
+            />
 
-            <div className="max-h-[500px] overflow-y-auto scrollbar-thin bg-soc-surface p-4 rounded-lg border border-soc-border font-mono text-[0.6875rem] leading-relaxed text-slate-300 whitespace-pre-wrap break-all">
+            <div className="max-h-[512px] overflow-y-auto scrollbar-thin bg-soc-surface p-4 rounded-lg border border-soc-border font-mono text-xs leading-relaxed text-slate-300 whitespace-pre-wrap break-all">
               {result.headers_text ||
                 Object.entries(result.headers || {})
                   .map(([k, v]) => `${k}: ${v}`)

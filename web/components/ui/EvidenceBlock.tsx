@@ -11,7 +11,7 @@ const typeIcons: Record<string, typeof FileText> = {
 
 export function EvidenceBlock({ items }: { items: EvidenceItem[] }) {
   if (!items.length) {
-    return <p className="text-xs text-slate-500 py-4 text-center">No evidence collected.</p>;
+    return <p className="text-xs text-slate-400 py-4 text-center">No evidence collected</p>;
   }
   return (
     <div className="space-y-2">
@@ -20,20 +20,20 @@ export function EvidenceBlock({ items }: { items: EvidenceItem[] }) {
         return (
           <div
             key={item.id}
-            className="flex items-start gap-3 p-3 bg-soc-surface-2 border border-soc-border rounded-md"
+            className="flex items-start gap-3 p-3 bg-soc-surface-2 border border-soc-border rounded-lg"
           >
-            <Icon className="h-4 w-4 text-slate-500 mt-0.5 shrink-0" />
+            <Icon className="h-4 w-4 text-slate-400 mt-1 shrink-0" strokeWidth={1.5} />
             <div className="flex-1 min-w-0">
-              <p className="text-sm text-slate-200">{item.description}</p>
+              <p className="text-sm text-slate-100">{item.description}</p>
               <div className="flex items-center gap-3 mt-1 flex-wrap">
-                <span className="text-xs text-slate-500 font-mono">{item.type}</span>
+                <span className="text-xs text-slate-400 font-mono">{item.type}</span>
                 {item.hash && (
-                  <span className="text-xs text-slate-500 font-mono truncate max-w-xs">
+                  <span className="text-xs text-slate-300 font-mono truncate max-w-xs">
                     {item.hash}
                   </span>
                 )}
                 {item.collected_at && (
-                  <span className="text-xs text-slate-500">{formatDate(item.collected_at)}</span>
+                  <span className="text-xs text-slate-400 font-mono tabular-nums">{formatDate(item.collected_at)}</span>
                 )}
               </div>
             </div>

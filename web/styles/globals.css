@@ -70,14 +70,13 @@
   .card-surface {
     background-color: #101D2D;
     border: 1px solid #24354B;
-    border-radius: 10px;
-    box-shadow: 0 10px 30px rgba(2, 9, 18, 0.14);
+    border-radius: 12px;
   }
 
   .card-surface-2 {
     background-color: #142438;
     border: 1px solid #263A52;
-    border-radius: 10px;
+    border-radius: 12px;
   }
 
   .nav-item {
@@ -85,11 +84,11 @@
     align-items: center;
     gap: 0.75rem;
     padding: 0.5rem 0.75rem;
-    border-radius: 6px;
+    border-radius: 8px;
     color: #91A6BB;
     font-size: 0.875rem;
     font-weight: 500;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
     cursor: pointer;
   }
 
@@ -127,15 +126,15 @@
   }
 
   .ops-eyebrow {
-    color: #6B8299;
+    color: #94A3B8;
     font-family: 'IBM Plex Mono', ui-monospace, monospace;
-    font-size: 0.65rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    letter-spacing: 0.01em;
   }
 
   .ops-rule {
     height: 1px;
-    background: linear-gradient(90deg, rgba(43, 183, 169, 0.6), rgba(43, 183, 169, 0));
+    background: linear-gradient(90deg, rgba(43, 183, 169, 0.45), rgba(43, 183, 169, 0));
   }
 }

@@ -90,37 +90,37 @@ export default function Sidebar() {
       <button
         type="button"
         onClick={() => setMobileOpen(true)}
-        className="md:hidden fixed bottom-4 right-4 z-40 p-3 rounded-full bg-accent text-[#06141a] shadow-lg shadow-accent/30 hover:bg-accent-hover transition-colors"
+        className="md:hidden fixed bottom-4 right-4 z-40 p-3 rounded-full bg-accent text-[#06141a] border border-accent-hover hover:bg-accent-hover transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
         aria-label="Open navigation menu"
       >
-        <Menu className="h-5 w-5" />
+        <Menu className="h-5 w-5" strokeWidth={1.5} />
       </button>
 
       {/* Mobile Backdrop */}
       {mobileOpen && (
         <div
-          className="md:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
+          className="md:hidden fixed inset-0 z-40 bg-black/60"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
       <aside
-        className={`border-r border-soc-border bg-soc-bg flex flex-col h-screen transition-all duration-200 z-50 shrink-0 ${
+        className={`border-r border-soc-border bg-soc-bg flex flex-col h-screen transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] z-50 shrink-0 ${
           mobileOpen ? "fixed inset-y-0 left-0 w-64" : "hidden md:flex sticky top-0"
         } ${!mobileOpen && collapsed ? "w-16" : "w-64"}`}
       >
         {/* Brand Header */}
         <div className="h-14 flex items-center justify-between px-4 border-b border-soc-border shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <div className="p-1.5 rounded-lg bg-accent/10 border border-accent/20 shrink-0">
-              <ShieldCheck className="h-5 w-5 text-accent" />
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="p-2 rounded-lg bg-soc-surface border border-soc-border shrink-0">
+              <ShieldCheck className="h-4 w-4 text-accent" strokeWidth={1.5} />
             </div>
             {(!collapsed || mobileOpen) && (
               <div className="min-w-0">
-                <span className="font-bold text-sm tracking-tight text-slate-100 font-mono block leading-tight">
+                <span className="font-semibold text-sm text-slate-100 font-mono block leading-tight">
                   EMAILSHIELD <span className="text-accent font-mono">INDIA</span>
                 </span>
-                <span className="ops-eyebrow block">SOC CONSOLE</span>
+                <span className="ops-eyebrow block">SOC console</span>
               </div>
             )}
           </div>
@@ -128,10 +128,10 @@ export default function Sidebar() {
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
-              className="md:hidden p-1 rounded text-slate-400 hover:text-white"
+              className="md:hidden p-1 rounded text-slate-400 hover:text-slate-100 transition-colors"
               aria-label="Close navigation menu"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
           )}
         </div>
@@ -147,13 +147,13 @@ export default function Sidebar() {
                 key={item.href}
                 href={item.href}
                 title={collapsed && !mobileOpen ? item.label : undefined}
-                className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center gap-3 px-3 py-2 h-9 rounded-lg text-sm font-medium transition-colors duration-150 ${
                   isActive
-                    ? "bg-accent/15 text-accent border border-accent/30 font-semibold"
-                    : "text-slate-400 hover:text-slate-100 hover:bg-soc-surface-2"
+                    ? "bg-soc-surface-2 text-accent border border-soc-border-light"
+                    : "text-slate-400 hover:text-slate-100 hover:bg-soc-surface"
                 } ${collapsed && !mobileOpen ? "justify-center px-2" : ""}`}
               >
-                <Icon className={`h-4 w-4 shrink-0 ${isActive ? "text-accent" : "text-slate-500"}`} />
+                <Icon className={`h-4 w-4 shrink-0 ${isActive ? "text-accent" : "text-slate-400"}`} strokeWidth={1.5} />
                 {(!collapsed || mobileOpen) && <span className="truncate">{item.label}</span>}
               </Link>
             );
@@ -163,36 +163,39 @@ export default function Sidebar() {
         {/* Session State Footer */}
         <div className="p-3 border-t border-soc-border shrink-0 space-y-2">
           {(!collapsed || mobileOpen) && (
-            <div className="px-2 py-1 flex items-center gap-2 text-[0.65rem] text-slate-500 font-mono">
+            <div className="px-2 py-1 flex items-center gap-2 text-xs text-slate-400 font-mono">
               <CircleDot
-                className={`h-3 w-3 shrink-0 ${
+                strokeWidth={1.5}
+                className={`h-3.5 w-3.5 shrink-0 ${
                   sessionActive === false ? "text-status-error" : "text-status-connected"
                 }`}
               />
               <span className="truncate">
-                {sessionActive === false ? "SESSION EXPIRED" : "RLS SESSION ACTIVE"}
+                {sessionActive === false ? "Session expired" : "RLS session active"}
               </span>
             </div>
           )}
 
           <button
+            type="button"
             onClick={handleLogout}
             title={collapsed && !mobileOpen ? "Logout" : undefined}
-            className={`flex items-center gap-3 w-full px-3 py-2 text-xs font-medium text-severity-critical hover:bg-severity-critical-bg/30 rounded-md transition-colors ${
+            className={`flex items-center gap-3 w-full px-3 py-2 h-9 text-xs font-medium text-severity-critical hover:bg-severity-critical-bg/30 rounded-lg transition-colors duration-150 ${
               collapsed && !mobileOpen ? "justify-center px-2" : ""
             }`}
           >
-            <LogOut className="h-4 w-4 shrink-0" />
+            <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.5} />
             {(!collapsed || mobileOpen) && <span>Logout</span>}
           </button>
 
           {/* Collapse / Expand Toggle Button */}
           <button
+            type="button"
             onClick={() => setCollapsed(!collapsed)}
-            className="hidden md:flex items-center justify-center w-full py-1.5 border-t border-soc-border text-slate-500 hover:text-slate-300 hover:bg-soc-surface-2 transition-colors rounded text-xs"
+            className="hidden md:flex items-center justify-center w-full py-2 border-t border-soc-border text-slate-400 hover:text-slate-100 hover:bg-soc-surface-2 transition-colors duration-150 rounded-lg text-xs"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
-            {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+            {collapsed ? <ChevronRight className="h-4 w-4" strokeWidth={1.5} /> : <ChevronLeft className="h-4 w-4" strokeWidth={1.5} />}
           </button>
         </div>
       </aside>

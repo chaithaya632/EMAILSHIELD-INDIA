@@ -31,24 +31,26 @@ export function Header({ title, description, actions }: HeaderProps) {
   }, []);
 
   return (
-    <header className="sticky top-0 z-20 bg-soc-bg/95 backdrop-blur border-b border-soc-border h-14 flex items-center px-4 lg:px-6 gap-4 shrink-0">
+    <header className="sticky top-0 z-20 bg-soc-bg border-b border-soc-border h-14 flex items-center px-4 lg:px-6 gap-4 shrink-0">
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
-          <span className="hidden sm:block ops-eyebrow">SOC /</span>
-          <h1 className="text-base lg:text-lg font-semibold text-slate-100 truncate">{title}</h1>
+          <span className="hidden sm:block ops-eyebrow">SOC</span>
+          <span className="hidden sm:block text-slate-600">/</span>
+          <h1 className="text-base lg:text-lg font-medium text-slate-100 truncate">{title}</h1>
         </div>
-        <p className="text-xs text-slate-500 truncate hidden sm:block">{description}</p>
+        <p className="text-xs text-slate-400 truncate hidden sm:block">{description}</p>
       </div>
 
-      <div className="hidden md:flex items-center gap-2 text-[0.65rem] text-slate-500 font-mono px-2 py-1 rounded bg-soc-surface border border-soc-border">
+      <div className="hidden md:flex items-center gap-2 text-xs text-slate-400 font-mono px-3 py-1 rounded-md bg-soc-surface border border-soc-border">
         <CircleDot
-          className={`h-2.5 w-2.5 ${
+          strokeWidth={1.5}
+          className={`h-3.5 w-3.5 ${
             authStatus === "unauthenticated"
               ? "text-status-error"
-              : "text-status-connected animate-pulse"
+              : "text-status-connected"
           }`}
         />
-        <span>{authStatus === "unauthenticated" ? "SIGN IN REQUIRED" : "AUTHENTICATED"}</span>
+        <span>{authStatus === "unauthenticated" ? "Sign in required" : "Authenticated"}</span>
       </div>
 
       {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}

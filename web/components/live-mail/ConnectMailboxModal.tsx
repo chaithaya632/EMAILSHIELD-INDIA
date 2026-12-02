@@ -3,11 +3,11 @@
 
 import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import { connectMailbox } from "@/lib/api";
 import {
   Mail,
   Lock,
-  Server,
   ShieldCheck,
   AlertCircle,
   CheckCircle2,
@@ -54,14 +54,14 @@ export function ConnectMailboxModal({ open, onClose, onSuccess }: ConnectMailbox
     setLoading(true);
     setErrorMessage(null);
     setSuccessMessage(null);
-    setStatusStep("Connecting to imap.gmail.com:993 and validating TLS...");
+    setStatusStep("Connecting to imap.gmail.com:993 and validating TLS");
 
     try {
-      setStatusStep("Authenticating credentials & selecting INBOX...");
+      setStatusStep("Authenticating credentials and selecting INBOX");
       const res = await connectMailbox(email, appPassword, false);
       if (res?.success) {
-        setStatusStep("Mailbox connected and monitoring active!");
-        setSuccessMessage(res.message || "Mailbox connected successfully.");
+        setStatusStep("Mailbox connected and monitoring active");
+        setSuccessMessage(res.message || "Mailbox connected.");
         setTimeout(() => {
           resetForm();
           onSuccess();
@@ -84,37 +84,32 @@ export function ConnectMailboxModal({ open, onClose, onSuccess }: ConnectMailbox
       title="Connect Gmail Mailbox"
       size="md"
       footer={
-        <div className="flex items-center justify-between w-full">
-          <span className="text-xs text-slate-500 flex items-center gap-1 font-mono">
-            <Lock className="h-3 w-3 text-status-connected" /> Worker RSA-OAEP Encrypted
+        <div className="flex items-center justify-between w-full gap-4">
+          <span className="text-xs text-slate-400 flex items-center gap-2">
+            <Lock className="h-3.5 w-3.5 text-status-connected" strokeWidth={1.5} />
+            <span>Worker RSA-OAEP encrypted</span>
           </span>
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={handleClose}
               disabled={loading}
-              className="text-xs px-3.5 py-2 rounded-md text-slate-300 hover:bg-soc-surface-2 transition-colors disabled:opacity-50"
             >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
               form="connect-mailbox-form"
+              variant="primary"
+              size="sm"
+              loading={loading}
               disabled={loading || !email.trim() || !appPassword.trim()}
-              className="flex items-center gap-1.5 text-xs px-4 py-2 rounded-md font-semibold text-[#06141a] bg-accent hover:bg-accent-hover transition-colors disabled:opacity-50 shadow-md shadow-accent/20"
             >
-              {loading ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Connecting & Testing...</span>
-                </>
-              ) : (
-                <>
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>Connect & Test</span>
-                </>
-              )}
-            </button>
+              {!loading && <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.5} />}
+              <span>{loading ? "Connecting" : "Connect"}</span>
+            </Button>
           </div>
         </div>
       }
@@ -142,41 +137,43 @@ export function ConnectMailboxModal({ open, onClose, onSuccess }: ConnectMailbox
 
         {/* Email Address */}
         <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">
-            Gmail Address
+          <label htmlFor="mailbox-email" className="block text-xs font-medium text-slate-300 mb-2">
+            Gmail address
           </label>
           <div className="relative">
-            <Mail className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" strokeWidth={1.5} />
             <input
+              id="mailbox-email"
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="operator@gmail.com"
               disabled={loading}
-              className="w-full bg-soc-surface-2 border border-soc-border rounded-md pl-9 pr-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-accent"
+              className="w-full h-9 bg-soc-surface-2 border border-soc-border rounded-lg pl-9 pr-3 py-2 text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-accent"
             />
           </div>
         </div>
 
         {/* App Password */}
         <div>
-          <div className="flex items-center justify-between mb-1.5">
-            <label className="block text-xs font-medium text-slate-300">
+          <div className="flex items-center justify-between mb-2">
+            <label htmlFor="mailbox-app-password" className="block text-xs font-medium text-slate-300">
               Google App Password (16 characters)
             </label>
             <a
               href="https://myaccount.google.com/apppasswords"
               target="_blank"
               rel="noreferrer"
-              className="text-[11px] text-accent hover:underline flex items-center gap-1"
+              className="text-xs text-accent hover:underline flex items-center gap-1"
             >
-              Generate App Password <ExternalLink className="h-2.5 w-2.5" />
+              Generate App Password <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
             </a>
           </div>
           <div className="relative">
-            <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" strokeWidth={1.5} />
             <input
+              id="mailbox-app-password"
               type={showPassword ? "text" : "password"}
               required
               value={appPassword}
@@ -184,45 +181,46 @@ export function ConnectMailboxModal({ open, onClose, onSuccess }: ConnectMailbox
               placeholder="abcd efgh ijkl mnop"
               disabled={loading}
               autoComplete="off"
-              className="w-full bg-soc-surface-2 border border-soc-border rounded-md pl-9 pr-10 py-2 text-sm text-slate-100 placeholder:text-slate-500 font-mono focus:outline-none focus:border-accent"
+              className="w-full h-9 bg-soc-surface-2 border border-soc-border rounded-lg pl-9 pr-10 py-2 text-sm text-slate-100 placeholder:text-slate-400 font-mono focus:outline-none focus:border-accent"
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-200"
+              aria-label={showPassword ? "Hide app password" : "Show app password"}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200"
               tabIndex={-1}
             >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              {showPassword ? <EyeOff className="h-4 w-4" strokeWidth={1.5} /> : <Eye className="h-4 w-4" strokeWidth={1.5} />}
             </button>
           </div>
-          <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
-            Standard Google account passwords are not accepted. Use a 16-character App Password generated under Google Account &gt; Security &gt; 2-Step Verification &gt; App passwords.
+          <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+            Standard Google account passwords are not accepted. Use a 16-character App Password under Google Account Security.
           </p>
         </div>
 
         {/* Status / Loading Progress */}
         {loading && (
-          <div className="flex items-center gap-2.5 p-3 rounded-md bg-accent/10 border border-accent/30 text-xs text-accent animate-fade-in">
-            <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+          <div className="flex items-center gap-2 p-3 rounded-lg bg-accent/10 border border-accent/30 text-xs text-accent animate-fade-in">
+            <Loader2 className="h-4 w-4 animate-spin shrink-0" strokeWidth={1.5} />
             <span>{statusStep}</span>
           </div>
         )}
 
         {/* Error Alert */}
         {errorMessage && (
-          <div className="flex items-start gap-2.5 p-3 rounded-md bg-severity-critical/10 border border-severity-critical/30 text-xs text-red-300 animate-fade-in">
-            <AlertCircle className="h-4 w-4 text-severity-critical shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2 p-3 rounded-lg bg-severity-critical/10 border border-severity-critical/30 text-xs text-red-300 animate-fade-in">
+            <AlertCircle className="h-4 w-4 text-severity-critical shrink-0 mt-0.5" strokeWidth={1.5} />
             <div>
-              <p className="font-medium text-red-200">Connection Failed</p>
-              <p className="mt-0.5 text-slate-300">{errorMessage}</p>
+              <p className="font-medium text-red-200">Connection failed</p>
+              <p className="mt-1 text-slate-300">{errorMessage}</p>
             </div>
           </div>
         )}
 
         {/* Success Alert */}
         {successMessage && (
-          <div className="flex items-center gap-2.5 p-3 rounded-md bg-status-connected/10 border border-status-connected/30 text-xs text-status-connected animate-fade-in">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <div className="flex items-center gap-2 p-3 rounded-lg bg-status-connected/10 border border-status-connected/30 text-xs text-status-connected animate-fade-in">
+            <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
             <span>{successMessage}</span>
           </div>
         )}

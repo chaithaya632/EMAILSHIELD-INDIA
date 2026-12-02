@@ -40,7 +40,7 @@ const SAMPLE_SCENARIOS = [
     subtitle: "Auth Spoof & Unaligned Domain Bypass",
     badge: "Phishing",
     severity: "critical" as const,
-    description: "Spoofed header-from identity mimicking PayPal with unaligned SPF/DKIM bounce relay.",
+    description: "Spoofed header-from identity mimicking PayPal with unaligned SPF/DKIM bounce relay",
   },
   {
     id: "upi",
@@ -48,7 +48,7 @@ const SAMPLE_SCENARIOS = [
     subtitle: "Fake Bill Disconnection & VPA Lure",
     badge: "Extortion",
     severity: "critical" as const,
-    description: "Urgent power disconnection notice directing victim to fraudulent UPI VPAs and NEFT IFSC.",
+    description: "Urgent power disconnection notice directing victim to fraudulent UPI VPAs and NEFT IFSC",
   },
   {
     id: "quishing",
@@ -56,7 +56,7 @@ const SAMPLE_SCENARIOS = [
     subtitle: "Weaponized Invoice QR Code",
     badge: "Quishing",
     severity: "high" as const,
-    description: "Embedded KYC invoice QR barcode resolving to credential harvesting phishing endpoint.",
+    description: "Embedded KYC invoice QR barcode resolving to credential harvesting phishing endpoint",
   },
   {
     id: "malware",
@@ -64,7 +64,7 @@ const SAMPLE_SCENARIOS = [
     subtitle: "Suspicious Double-Extension Payload",
     badge: "Malware",
     severity: "high" as const,
-    description: "Payment remittance lure carrying weaponized executable disguised as a billing document.",
+    description: "Payment remittance lure carrying weaponized executable disguised as a billing document",
   },
   {
     id: "clean",
@@ -72,7 +72,7 @@ const SAMPLE_SCENARIOS = [
     subtitle: "Cryptographically Verified Clean",
     badge: "Clean",
     severity: "clean" as const,
-    description: "Monthly account notification with valid SPF, DKIM alignment, and authentic mail routes.",
+    description: "Monthly account notification with valid SPF, DKIM alignment, and authentic mail routes",
   },
 ];
 
@@ -124,7 +124,7 @@ export default function AnalyzeEmailPage() {
     if (!file) return;
 
     if (file.size > 10 * 1024 * 1024) {
-      show("error", "File exceeds 10MB maximum limit.");
+      show("error", "File exceeds 10MB maximum limit");
       input.value = "";
       return;
     }
@@ -135,7 +135,7 @@ export default function AnalyzeEmailPage() {
     try {
       const result = await analyzeEmail(file);
       setAnalysisResult(result);
-      show("success", "Full forensic analysis completed successfully.");
+      show("success", "Full forensic analysis completed successfully");
     } catch (err: any) {
       show("error", err?.message || "Failed to analyze email. Ensure it is a valid .eml file.");
     } finally {
@@ -152,9 +152,9 @@ export default function AnalyzeEmailPage() {
       const result = await analyzeRawEmailText(rawEmailText.trim());
       setAnalysisResult(result);
       setShowPasteBox(false);
-      show("success", "Raw RFC822 email analyzed successfully.");
+      show("success", "Raw RFC822 email analyzed successfully");
     } catch (err: any) {
-      show("error", err?.message || "Failed to analyze pasted email text.");
+      show("error", err?.message || "Failed to analyze pasted email text");
     } finally {
       setAnalyzing(false);
     }
@@ -183,7 +183,7 @@ export default function AnalyzeEmailPage() {
       setSource("upload");
       show("success", `Loaded complete forensic analysis for UID ${selectedEmail.uid}`);
     } catch {
-      show("error", "Failed to load live email forensic details.");
+      show("error", "Failed to load live email forensic details");
     } finally {
       setSelectedActionLoading(false);
     }
@@ -202,44 +202,47 @@ export default function AnalyzeEmailPage() {
         description="Comprehensive 11-Layer Email Forensic Investigation & Telemetry"
       />
 
-      <div className="p-4 lg:p-6 space-y-6 flex-1 animate-fade-in">
+      <div className="p-6 lg:p-8 max-w-[1440px] mx-auto w-full space-y-6 flex-1 animate-fade-in">
         {/* Source Selector */}
         <div className="flex items-center justify-between border-b border-soc-border pb-3 flex-wrap gap-2">
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => setSource("upload")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold uppercase tracking-wider transition-colors ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-colors duration-150 ${
                 source === "upload"
                   ? "bg-accent/15 text-accent border border-accent/40"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-soc-surface-2"
+                  : "text-slate-400 hover:text-slate-100 hover:bg-soc-surface-2 border border-transparent"
               }`}
             >
-              <Upload className="h-4 w-4" />
-              <span>📤 Upload Email</span>
+              <Upload className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+              <span>Upload Email</span>
             </button>
             <button
+              type="button"
               onClick={() => setSource("live")}
-              className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold uppercase tracking-wider transition-colors ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium transition-colors duration-150 ${
                 source === "live"
                   ? "bg-accent/15 text-accent border border-accent/40"
-                  : "text-slate-400 hover:text-slate-200 hover:bg-soc-surface-2"
+                  : "text-slate-400 hover:text-slate-100 hover:bg-soc-surface-2 border border-transparent"
               }`}
             >
-              <Radio className="h-4 w-4" />
-              <span>📬 Select from Live Mail</span>
+              <Radio className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+              <span>Select from Live Mail</span>
             </button>
           </div>
 
           {analysisResult && (
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 setAnalysisResult(null);
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-white hover:bg-soc-surface-3 transition-colors border border-soc-border"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-4 w-4" strokeWidth={1.5} />
               <span>Reset / Test Another</span>
-            </button>
+            </Button>
           )}
         </div>
 
@@ -250,7 +253,7 @@ export default function AnalyzeEmailPage() {
                 {/* File Upload Box + Raw Paste Toggle */}
                 <Card surface={2}>
                   <div className="space-y-4">
-                    <div className="border-2 border-dashed border-soc-border-light rounded-lg p-8 text-center hover:border-accent transition-colors relative">
+                    <div className="border-2 border-dashed border-soc-border-light rounded-lg p-8 text-center hover:border-accent transition-colors duration-150 relative">
                       <input
                         type="file"
                         accept=".eml,message/rfc822"
@@ -259,16 +262,16 @@ export default function AnalyzeEmailPage() {
                         className="absolute inset-0 opacity-0 cursor-pointer disabled:cursor-not-allowed"
                       />
                       <div className="flex flex-col items-center justify-center space-y-3 pointer-events-none">
-                        <div className="p-3 rounded-full bg-soc-surface-3 text-accent">
-                          <Upload className="h-6 w-6" />
+                        <div className="h-12 w-12 rounded-full bg-soc-surface-3 text-accent flex items-center justify-center">
+                          <Upload className="h-6 w-6" strokeWidth={1.5} />
                         </div>
                         <div>
-                          <p className="text-sm font-medium text-slate-200">
+                          <p className="text-sm font-medium text-slate-100">
                             {analyzing
-                              ? "Running 11-layer forensic investigation..."
+                              ? "Running 11-layer forensic investigation"
                               : "Drop .eml file here or click to browse"}
                           </p>
-                          <p className="text-xs text-slate-500 mt-1">
+                          <p className="text-xs text-slate-400 mt-1 tabular-nums">
                             RFC822 email format up to 4.5MB direct serverless analysis (10MB hard cap)
                           </p>
                         </div>
@@ -279,9 +282,9 @@ export default function AnalyzeEmailPage() {
                       <button
                         type="button"
                         onClick={() => setShowPasteBox(!showPasteBox)}
-                        className="text-xs font-medium text-accent hover:text-accent-hover flex items-center gap-1.5"
+                        className="text-xs font-medium text-accent hover:text-accent-hover flex items-center gap-2 transition-colors duration-150"
                       >
-                        <Terminal className="h-3.5 w-3.5" />
+                        <Terminal className="h-4 w-4 shrink-0" strokeWidth={1.5} />
                         <span>{showPasteBox ? "Hide Raw RFC822 Paste Input" : "Or Paste Raw Email / Headers"}</span>
                       </button>
                     </div>
@@ -292,8 +295,8 @@ export default function AnalyzeEmailPage() {
                           rows={6}
                           value={rawEmailText}
                           onChange={(e) => setRawEmailText(e.target.value)}
-                          placeholder="Paste full RFC822 raw headers and email body here..."
-                          className="w-full rounded-md bg-soc-surface border border-soc-border-light p-3 text-xs font-mono text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-accent"
+                          placeholder="Paste full RFC822 raw headers and email body"
+                          className="w-full rounded-lg bg-soc-surface border border-soc-border-light p-3 text-xs font-mono text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-accent transition-colors duration-150"
                         />
                         <div className="flex justify-end">
                           <Button
@@ -313,39 +316,40 @@ export default function AnalyzeEmailPage() {
 
                 {/* 1-Click Instant Attack Scenarios */}
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-slate-300 flex items-center gap-2">
-                      <Zap className="h-4 w-4 text-accent" />
+                  <div className="flex items-center justify-between gap-4">
+                    <h3 className="text-sm font-medium text-slate-100 flex items-center gap-2">
+                      <Zap className="h-4 w-4 text-accent shrink-0" strokeWidth={1.5} />
                       <span>1-Click Instant Forensic Attack Scenarios</span>
                     </h3>
-                    <span className="text-xs text-slate-500">Test full investigation instantly</span>
+                    <span className="text-xs text-slate-400">Test full investigation instantly</span>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {SAMPLE_SCENARIOS.map((scenario) => (
                       <button
+                        type="button"
                         key={scenario.id}
                         disabled={analyzing}
                         onClick={() => handleSampleLoad(scenario.id)}
-                        className="p-3.5 rounded-lg border border-soc-border bg-soc-surface-2 hover:bg-soc-surface-3 hover:border-accent/50 text-left transition-all group flex flex-col justify-between space-y-2.5 disabled:opacity-50"
+                        className="p-4 rounded-xl border border-soc-border bg-soc-surface-2 hover:bg-soc-surface-3 hover:border-accent/50 text-left transition-colors duration-150 group flex flex-col justify-between space-y-3 disabled:opacity-50"
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="text-xs font-semibold text-slate-200 group-hover:text-accent transition-colors">
+                            <span className="text-sm font-medium text-slate-100 group-hover:text-accent transition-colors duration-150">
                               {scenario.title}
                             </span>
                             <SeverityBadge severity={scenario.severity} size="sm" />
                           </div>
-                          <p className="text-[0.6875rem] font-medium text-slate-400">
+                          <p className="text-xs font-medium text-slate-300">
                             {scenario.subtitle}
                           </p>
-                          <p className="text-xs text-slate-500 line-clamp-2 mt-1">
+                          <p className="text-xs text-slate-400 line-clamp-2 mt-1">
                             {scenario.description}
                           </p>
                         </div>
-                        <div className="flex items-center gap-1 text-[0.6875rem] font-medium text-accent pt-1 border-t border-soc-border/50">
+                        <div className="flex items-center gap-1 text-xs font-medium text-accent pt-2 border-t border-soc-border">
                           <span>Run Scenario</span>
-                          <ChevronRight className="h-3 w-3" />
+                          <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
                         </div>
                       </button>
                     ))}
@@ -365,16 +369,17 @@ export default function AnalyzeEmailPage() {
           <div className="space-y-4">
             {/* Fetch Limit Selector */}
             <div className="flex items-center gap-3 flex-wrap">
-              <span className="text-xs text-slate-400 font-medium">Fetch Limit:</span>
+              <span className="text-xs text-slate-400 font-medium">Fetch limit</span>
               <div className="flex items-center gap-1">
                 {[50, 100, 200].map((limit) => (
                   <button
+                    type="button"
                     key={limit}
                     onClick={() => setFetchLimit(limit)}
-                    className={`text-xs font-medium px-3 py-1.5 rounded-md border transition-colors ${
+                    className={`text-xs font-medium tabular-nums px-3 py-1 rounded-md border transition-colors duration-150 ${
                       fetchLimit === limit
                         ? "bg-accent/15 text-accent border-accent/40"
-                        : "bg-soc-surface-2 text-slate-400 border-soc-border-light hover:text-slate-200"
+                        : "bg-soc-surface-2 text-slate-400 border-soc-border-light hover:text-slate-100"
                     }`}
                   >
                     {limit}
@@ -395,10 +400,10 @@ export default function AnalyzeEmailPage() {
                       value={search}
                       onChange={setSearch}
                       onClear={() => setSearch("")}
-                      placeholder="Filter by sender or subject..."
+                      placeholder="Filter by sender or subject"
                     />
                   </div>
-                  <div className="max-h-[500px] overflow-y-auto scrollbar-thin">
+                  <div className="max-h-[512px] overflow-y-auto scrollbar-thin">
                     {loadingEmails ? (
                       <div className="p-3">
                         <SkeletonList items={6} />
@@ -407,17 +412,18 @@ export default function AnalyzeEmailPage() {
                       <ErrorState type="connection" onRetry={loadEmails} />
                     ) : filteredEmails.length === 0 ? (
                       <EmptyState
-                        icon={<Mail className="h-8 w-8" />}
-                        title="No emails found."
-                        message={search ? "Try adjusting your filter." : "No live mail data available."}
+                        icon={<Mail className="h-8 w-8" strokeWidth={1.5} />}
+                        title="No emails found"
+                        message={search ? "Try adjusting your filter" : "No live mail data available"}
                       />
                     ) : (
                       <div className="divide-y divide-soc-border">
                         {filteredEmails.map((email) => (
                           <button
+                            type="button"
                             key={email.uid}
                             onClick={() => setSelectedEmail(email)}
-                            className={`flex items-center gap-3 w-full px-3 py-2.5 text-left hover:bg-soc-surface-2 transition-colors ${
+                            className={`flex items-center gap-3 w-full px-4 py-3 text-left hover:bg-soc-surface-2 transition-colors duration-150 ${
                               selectedEmail?.uid === email.uid
                                 ? "bg-soc-surface-2 border-l-2 border-l-accent"
                                 : ""
@@ -425,18 +431,18 @@ export default function AnalyzeEmailPage() {
                           >
                             <SeverityBadge severity={email.risk_status} />
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm text-slate-200 truncate">{email.sender}</p>
-                              <p className="text-xs text-slate-400 truncate">{email.subject}</p>
+                              <p className="text-xs font-mono text-slate-100 truncate">{email.sender}</p>
+                              <p className="text-xs text-slate-300 truncate mt-1">{email.subject}</p>
                             </div>
                             <div className="text-right shrink-0">
-                              <p className="text-xs text-slate-500">{formatDate(email.date)}</p>
-                              <p className="text-[0.625rem] text-slate-600 font-mono mt-0.5">
+                              <p className="text-xs text-slate-400 tabular-nums">{formatDate(email.date)}</p>
+                              <p className="text-xs text-slate-400 font-mono tabular-nums mt-1">
                                 UID: {email.uid}
                               </p>
                             </div>
                             <div className="shrink-0">
                               {email.analysis_state === "not_analyzed" ? (
-                                <span className="text-xs text-slate-500">Not analyzed</span>
+                                <span className="text-xs text-slate-400">Not analyzed</span>
                               ) : (
                                 <AnalysisStateBadge state={email.analysis_state} />
                               )}
@@ -461,25 +467,29 @@ export default function AnalyzeEmailPage() {
                       </div>
                       <dl className="space-y-2 text-sm">
                         <div>
-                          <dt className="text-xs text-slate-500">Sender</dt>
-                          <dd className="text-slate-200 truncate font-mono text-xs">
+                          <dt className="text-xs font-medium text-slate-400">Sender</dt>
+                          <dd className="text-slate-100 truncate font-mono text-xs mt-1">
                             {selectedEmail.sender}
                           </dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-slate-500">Subject</dt>
-                          <dd className="text-slate-200 text-xs">{selectedEmail.subject}</dd>
+                          <dt className="text-xs font-medium text-slate-400">Subject</dt>
+                          <dd className="text-slate-100 text-xs mt-1">{selectedEmail.subject}</dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-slate-500">Date</dt>
-                          <dd className="text-slate-200 text-xs">{formatDate(selectedEmail.date)}</dd>
+                          <dt className="text-xs font-medium text-slate-400">Date</dt>
+                          <dd className="text-slate-300 text-xs tabular-nums mt-1">
+                            {formatDate(selectedEmail.date)}
+                          </dd>
                         </div>
                         <div>
-                          <dt className="text-xs text-slate-500">UID</dt>
-                          <dd className="text-slate-300 font-mono text-xs">UID: {selectedEmail.uid}</dd>
+                          <dt className="text-xs font-medium text-slate-400">UID</dt>
+                          <dd className="text-slate-300 font-mono text-xs tabular-nums mt-1">
+                            UID: {selectedEmail.uid}
+                          </dd>
                         </div>
                       </dl>
-                      <div className="flex gap-2 pt-2 border-t border-soc-border">
+                      <div className="flex gap-2 pt-3 border-t border-soc-border">
                         <Button
                           variant="primary"
                           size="sm"
@@ -487,15 +497,16 @@ export default function AnalyzeEmailPage() {
                           onClick={inspectSelectedEmail}
                           loading={selectedActionLoading}
                         >
-                          <SearchIcon className="h-3.5 w-3.5" /> Run Full Forensic Analysis
+                          <SearchIcon className="h-4 w-4" strokeWidth={1.5} />
+                          <span>Run Full Forensic Analysis</span>
                         </Button>
                       </div>
                     </div>
                   ) : (
                     <EmptyState
-                      icon={<Mail className="h-8 w-8" />}
+                      icon={<Mail className="h-8 w-8" strokeWidth={1.5} />}
                       title="Select an email"
-                      message="Click an email from the list to inspect details."
+                      message="Click an email from the list to inspect details"
                     />
                   )}
                 </Card>

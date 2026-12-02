@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect } from "react";
 import { X } from "lucide-react";
+import { Button } from "./Button";
 
 interface ModalProps {
   open: boolean;
@@ -33,21 +34,22 @@ export function Modal({ open, onClose, title, children, footer, size = "md" }: M
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className={`relative w-full ${sizeClasses[size]} bg-soc-surface border border-soc-border-light rounded-lg shadow-2xl animate-slide-up max-h-[90vh] flex flex-col`}>
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className={`relative w-full ${sizeClasses[size]} bg-soc-surface border border-soc-border-light rounded-2xl animate-slide-up max-h-[90vh] flex flex-col`}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-soc-border shrink-0">
-          <h2 className="text-base font-semibold text-slate-100">{title}</h2>
+          <h2 className="text-base font-medium text-slate-100">{title}</h2>
           <button
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-200 transition-colors p-1 rounded hover:bg-soc-surface-2"
+            className="text-slate-400 hover:text-slate-100 transition-colors duration-150 p-1 rounded-lg hover:bg-soc-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
             aria-label="Close"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" strokeWidth={1.5} />
           </button>
         </div>
         <div className="px-5 py-4 overflow-y-auto flex-1">{children}</div>
         {footer && (
-          <div className="px-5 py-3.5 border-t border-soc-border flex items-center justify-end gap-2 shrink-0">
+          <div className="px-5 py-4 border-t border-soc-border flex items-center justify-end gap-2 shrink-0">
             {footer}
           </div>
         )}
@@ -85,25 +87,16 @@ export function ConfirmDialog({
       size="sm"
       footer={
         <>
-          <button
-            onClick={onClose}
-            className="text-sm px-3.5 py-2 rounded-md text-slate-300 hover:bg-soc-surface-2 transition-colors"
-          >
+          <Button variant="ghost" size="sm" onClick={onClose}>
             Cancel
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={loading}
-            className={`text-sm px-3.5 py-2 rounded-md font-semibold transition-colors disabled:opacity-50 ${
-              danger ? "bg-severity-critical text-white hover:bg-red-600" : "bg-accent text-[#06141a] hover:bg-accent-hover"
-            }`}
-          >
-            {loading ? "Processing..." : confirmLabel}
-          </button>
+          </Button>
+          <Button variant={danger ? "danger" : "primary"} size="sm" onClick={onConfirm} loading={loading}>
+            {confirmLabel}
+          </Button>
         </>
       }
     >
-      <p className="text-sm text-slate-400">{message}</p>
+      <p className="text-sm text-slate-300">{message}</p>
     </Modal>
   );
 }

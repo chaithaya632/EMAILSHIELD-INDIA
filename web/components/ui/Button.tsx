@@ -11,25 +11,26 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses: Record<Variant, string> = {
-  primary: 'bg-accent hover:bg-accent-hover text-[#06141a] border-transparent shadow-[0_5px_14px_rgba(43,183,169,.12)]',
-  secondary: 'bg-soc-surface-2 hover:bg-soc-surface-3 text-slate-200 border-soc-border-light',
+  primary: 'bg-accent hover:bg-accent-hover text-[#06141a] border-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]',
+  secondary: 'bg-soc-surface-2 hover:bg-soc-surface-3 text-slate-100 border-soc-border-light',
   ghost: 'bg-transparent hover:bg-soc-surface-2 text-slate-300 border-transparent',
-  danger: 'bg-severity-critical-bg hover:bg-severity-critical text-white border-severity-critical-border',
-  success: 'bg-severity-clean-bg hover:bg-severity-clean text-white border-severity-clean-border',
+  danger: 'bg-severity-critical-bg hover:bg-severity-critical text-slate-100 border-severity-critical/40',
+  success: 'bg-severity-clean-bg hover:bg-severity-clean text-slate-100 border-severity-clean/40',
 };
 
 const sizeClasses: Record<Size, string> = {
-  sm: 'text-xs px-2.5 py-1.5 gap-1.5',
-  md: 'text-sm px-3.5 py-2 gap-2',
-  lg: 'text-base px-5 py-2.5 gap-2',
+  sm: 'text-xs px-3 py-2 gap-2 h-8',
+  md: 'text-sm px-4 py-2 gap-2 h-9',
+  lg: 'text-sm px-5 py-3 gap-2 h-11',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ variant = 'secondary', size = 'md', loading, className, children, disabled, ...props }, ref) => (
+  ({ variant = 'secondary', size = 'md', loading, type = 'button', className, children, disabled, ...props }, ref) => (
     <button
       ref={ref}
+      type={type}
       disabled={disabled || loading}
-      className={`inline-flex items-center justify-center rounded-md border font-medium transition-[background-color,color,border-color,transform] duration-150 hover:-translate-y-px focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 ${variantClasses[variant]} ${sizeClasses[size]} ${className ?? ''}`}
+      className={`inline-flex items-center justify-center rounded-lg border font-medium transition-[background-color,color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 ${variantClasses[variant]} ${sizeClasses[size]} ${className ?? ''}`}
       {...props}
     >
       {loading && (

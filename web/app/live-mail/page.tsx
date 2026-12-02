@@ -3,16 +3,14 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
-  fetchLiveMail,
   fetchLiveMailFeed,
-  fetchLiveMailTelemetry,
   fetchLiveMailEmail,
   disconnectMailbox,
-  testMailboxConnection,
   pollLiveMailNow,
 } from "@/lib/api";
 import type { EmailSummary, EmailDetail, LiveMailTelemetry } from "@/lib/types/soc";
 import { Card } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
 import { SeverityBadge, AnalysisStateBadge } from "@/components/ui/Badge";
 import { SkeletonKPI, SkeletonList, SkeletonCard } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
@@ -36,8 +34,6 @@ import {
   Unplug,
   CheckCircle2,
   XCircle,
-  Loader2,
-  ShieldCheck,
   X,
 } from "lucide-react";
 
@@ -128,7 +124,7 @@ export default function LiveMailPage() {
     } catch (err: any) {
       setActionFeedback({
         type: "error",
-        message: err?.message || "Failed to trigger live mail poll.",
+        message: err?.message || "Failed to trigger live mail poll",
       });
     } finally {
       pollingNowRef.current = false;
@@ -160,7 +156,7 @@ export default function LiveMailPage() {
       setSelected(null);
       setActionFeedback({
         type: "error",
-        message: err?.message || `Failed to inspect Live Mail UID ${uid}.`,
+        message: err?.message || `Failed to inspect Live Mail UID ${uid}`,
       });
     } finally {
       if (activeRequestUidRef.current === uid) {
@@ -176,13 +172,13 @@ export default function LiveMailPage() {
       setDisconnectDialogOpen(false);
       setActionFeedback({
         type: "success",
-        message: "Mailbox disconnected and monitoring stopped.",
+        message: "Mailbox disconnected and monitoring stopped",
       });
       load();
     } catch (err: any) {
       setActionFeedback({
         type: "error",
-        message: err?.message || "Failed to disconnect mailbox.",
+        message: err?.message || "Failed to disconnect mailbox",
       });
     } finally {
       setDisconnecting(false);
@@ -211,55 +207,54 @@ export default function LiveMailPage() {
         actions={
           <div className="flex items-center gap-2">
             {!isConnected ? (
-              <button
-                onClick={() => setConnectModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-accent text-[#06141a] hover:bg-accent-hover transition-colors shadow-sm"
-              >
-                <Plus className="h-3.5 w-3.5" />
+              <Button variant="primary" size="sm" onClick={() => setConnectModalOpen(true)}>
+                <Plus className="h-4 w-4" strokeWidth={1.5} />
                 <span>Connect Mailbox</span>
-              </button>
+              </Button>
             ) : (
-              <button
-                onClick={() => setConnectModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-soc-surface-2 text-slate-300 hover:text-white hover:bg-soc-surface-3 transition-colors border border-soc-border"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
+              <Button variant="secondary" size="sm" onClick={() => setConnectModalOpen(true)}>
+                <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
                 <span>Reconfigure</span>
-              </button>
+              </Button>
             )}
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={handlePollNow}
               disabled={pollingNow || !isConnected}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-soc-surface-2 text-slate-300 hover:text-white hover:bg-soc-surface-3 transition-colors border border-soc-border disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${pollingNow ? "animate-spin" : ""}`} />
-              <span>{pollingNow ? "Polling..." : "Poll Now"}</span>
-            </button>
+              <RefreshCw
+                className={`h-4 w-4 ${pollingNow ? "animate-spin" : ""}`}
+                strokeWidth={1.5}
+              />
+              <span>{pollingNow ? "Polling" : "Poll Now"}</span>
+            </Button>
           </div>
         }
       />
 
-      <div className="p-4 lg:p-6 space-y-6 flex-1 animate-fade-in">
+      <div className="p-6 lg:p-8 max-w-[1440px] mx-auto w-full space-y-6 flex-1 animate-fade-in">
         {/* Banner Feedback */}
         {actionFeedback && (
           <div
-            className={`flex items-center justify-between p-3 rounded-md text-xs border ${
+            className={`flex items-center justify-between p-3 rounded-lg text-xs border ${
               actionFeedback.type === "success"
                 ? "bg-status-connected/10 border-status-connected/30 text-status-connected"
-                : "bg-severity-critical/10 border-severity-critical/30 text-red-300"
+                : "bg-severity-critical-bg/40 border-severity-critical/30 text-red-300"
             }`}
           >
             <div className="flex items-center gap-2">
               {actionFeedback.type === "success" ? (
-                <CheckCircle2 className="h-4 w-4" />
+                <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.5} />
               ) : (
-                <XCircle className="h-4 w-4" />
+                <XCircle className="h-4 w-4 shrink-0" strokeWidth={1.5} />
               )}
               <span>{actionFeedback.message}</span>
             </div>
             <button
+              type="button"
               onClick={() => setActionFeedback(null)}
-              className="text-slate-400 hover:text-slate-200"
+              className="text-slate-400 hover:text-slate-100 transition-colors duration-150"
             >
               Dismiss
             </button>
@@ -284,60 +279,56 @@ export default function LiveMailPage() {
           <div className="space-y-6">
             {/* Status Banner */}
             <Card surface={2}>
-              <div className="flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center justify-between flex-wrap gap-4">
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-md bg-rose-500/10 text-rose-400 border border-rose-500/20">
-                    <Unplug className="h-5 w-5" />
+                  <div className="h-9 w-9 rounded-lg bg-severity-critical-bg/40 text-red-300 border border-severity-critical/30 flex items-center justify-center shrink-0">
+                    <Unplug className="h-4 w-4" strokeWidth={1.5} />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <p className="text-sm font-semibold text-slate-100">Live Mail Analysis Status</p>
-                      <span className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
-                        <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
-                        NOT CONNECTED
+                      <p className="text-sm font-medium text-slate-100">Live Mail Analysis Status</p>
+                      <span className="inline-flex items-center gap-2 px-2 py-1 rounded text-xs font-medium bg-severity-critical-bg/40 text-red-300 border border-severity-critical/30">
+                        <span className="h-2 w-2 rounded-full bg-severity-critical" />
+                        Not connected
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      No mailbox is linked to this account.
+                    <p className="text-xs text-slate-400 mt-1">
+                      No mailbox is linked to this account
                     </p>
                   </div>
                 </div>
 
-                <button
-                  onClick={() => setConnectModalOpen(true)}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-md text-xs font-semibold text-[#06141a] bg-accent hover:bg-accent-hover transition-colors shadow-md shadow-accent/20"
-                >
-                  <Plus className="h-4 w-4" />
+                <Button variant="primary" size="sm" onClick={() => setConnectModalOpen(true)}>
+                  <Plus className="h-4 w-4" strokeWidth={1.5} />
                   <span>Connect Mailbox</span>
-                </button>
+                </Button>
               </div>
             </Card>
 
             {/* Empty State Box */}
-            <Card surface={2} className="text-center py-14 px-6 border-dashed">
+            <Card surface={2} className="text-center py-12 px-6 border-dashed">
               <div className="max-w-md mx-auto space-y-4">
-                <div className="h-14 w-14 rounded-full bg-soc-surface-3 text-slate-400 flex items-center justify-center mx-auto border border-soc-border">
-                  <Mail className="h-7 w-7 text-accent" />
+                <div className="h-12 w-12 rounded-full bg-soc-surface-3 text-accent flex items-center justify-center mx-auto border border-soc-border">
+                  <Mail className="h-6 w-6" strokeWidth={1.5} />
                 </div>
                 <div>
                   <h3 className="text-base font-semibold text-slate-100">
-                    No mailbox is linked to this account.
+                    No mailbox is linked to this account
                   </h3>
                   <p className="text-xs text-slate-400 mt-2 leading-relaxed">
                     Connect your Gmail mailbox with a dedicated 16-character Google App Password. EMAILSHIELD Sentinel will autonomously monitor incoming emails via secure TLS IMAP (imap.gmail.com:993) and run deep forensic risk analysis.
                   </p>
                 </div>
                 <div className="pt-2">
-                  <button
-                    onClick={() => setConnectModalOpen(true)}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md text-xs font-semibold text-[#06141a] bg-accent hover:bg-accent-hover transition-colors shadow-lg shadow-accent/25"
-                  >
-                    <Plus className="h-4 w-4" />
-                    <span>+ Connect Mailbox</span>
-                  </button>
+                  <Button variant="primary" size="md" onClick={() => setConnectModalOpen(true)}>
+                    <Plus className="h-4 w-4" strokeWidth={1.5} />
+                    <span>Connect Mailbox</span>
+                  </Button>
                 </div>
-                <div className="pt-4 border-t border-soc-border/60 text-[11px] text-slate-500 flex items-center justify-center gap-4">
-                  <span>Host: imap.gmail.com:993</span>
+                <div className="pt-4 border-t border-soc-border/60 text-xs text-slate-400 flex items-center justify-center gap-4 flex-wrap">
+                  <span>
+                    Host: <span className="font-mono">imap.gmail.com:993</span>
+                  </span>
                   <span>•</span>
                   <span>TLS Mandatory</span>
                   <span>•</span>
@@ -354,55 +345,49 @@ export default function LiveMailPage() {
             {/* Worker & Mailbox Status Banner */}
             <Card surface={2}>
               <div className="flex items-center justify-between flex-wrap gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="p-2.5 rounded-md bg-status-connected/10 text-status-connected border border-status-connected/20">
-                    <Server className="h-5 w-5" />
+                <div className="flex items-center gap-4">
+                  <div className="h-9 w-9 rounded-lg bg-status-connected/10 text-status-connected border border-status-connected/20 flex items-center justify-center shrink-0">
+                    <Server className="h-4 w-4" strokeWidth={1.5} />
                   </div>
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm font-semibold text-slate-100">
+                      <p className="text-sm font-medium text-slate-100">
                         {telemetry?.mailbox?.email_address
                           ? `Monitoring ${telemetry.mailbox.email_address}`
                           : "Live Mail Analysis Worker"}
                       </p>
                       {mailboxState === "ACTIVE" ? (
-                        <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-semibold bg-status-connected/15 text-status-connected border border-status-connected/30">
-                          <span className="h-1.5 w-1.5 rounded-full bg-status-connected animate-pulse" />
-                          ACTIVE
+                        <span className="inline-flex items-center gap-2 px-2 py-1 rounded text-xs font-medium bg-status-connected/15 text-status-connected border border-status-connected/30">
+                          <span className="h-2 w-2 rounded-full bg-status-connected animate-pulse" />
+                          Active
                         </span>
                       ) : mailboxState === "WORKER_ERROR" ? (
-                        <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-semibold bg-severity-critical/15 text-severity-critical border border-severity-critical/30">
-                          <span className="h-1.5 w-1.5 rounded-full bg-severity-critical" />
-                          WORKER ERROR
+                        <span className="inline-flex items-center gap-2 px-2 py-1 rounded text-xs font-medium bg-severity-critical-bg/40 text-red-300 border border-severity-critical/30">
+                          <span className="h-2 w-2 rounded-full bg-severity-critical" />
+                          Worker error
                         </span>
                       ) : (
-                        <span className="flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-                          CONNECTED (STANDBY)
+                        <span className="inline-flex items-center gap-2 px-2 py-1 rounded text-xs font-medium bg-severity-suspicious-bg/40 text-amber-300 border border-severity-suspicious/30">
+                          <span className="h-2 w-2 rounded-full bg-severity-suspicious" />
+                          Connected (Standby)
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-slate-400 mt-1">
-                      Gmail IMAP (imap.gmail.com:993) · Autonomous polling daemon active
+                      Gmail IMAP (<span className="font-mono">imap.gmail.com:993</span>) · Autonomous polling daemon active
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => setConnectModalOpen(true)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-soc-surface text-slate-300 hover:text-white hover:bg-soc-surface-3 transition-colors border border-soc-border"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
+                  <Button variant="secondary" size="sm" onClick={() => setConnectModalOpen(true)}>
+                    <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
                     <span>Change Credentials</span>
-                  </button>
-                  <button
-                    onClick={() => setDisconnectDialogOpen(true)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-severity-critical/10 text-rose-300 hover:bg-severity-critical/20 hover:text-white transition-colors border border-severity-critical/30"
-                  >
-                    <Unplug className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button variant="danger" size="sm" onClick={() => setDisconnectDialogOpen(true)}>
+                    <Unplug className="h-4 w-4" strokeWidth={1.5} />
                     <span>Disconnect</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
             </Card>
@@ -414,15 +399,19 @@ export default function LiveMailPage() {
                 const val = card.value ?? 0;
                 return (
                   <Card key={card.label} surface={2}>
-                    <div className="flex items-center justify-between">
-                      <div>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
                         <p className="text-xs text-slate-400 font-medium">{card.label}</p>
-                        <p className={`text-2xl font-bold text-slate-100 mt-1 ${card.mono ? "font-mono" : ""}`}>
+                        <p
+                          className={`text-2xl font-semibold text-slate-100 mt-1 tabular-nums truncate ${
+                            card.mono ? "font-mono" : ""
+                          }`}
+                        >
                           {typeof val === "number" ? val.toLocaleString("en-IN") : val}
                         </p>
                       </div>
-                      <div className="p-2 rounded-lg bg-soc-surface-3 text-slate-400">
-                        <Icon className="h-4 w-4" />
+                      <div className="h-8 w-8 rounded-lg bg-soc-surface-3 text-slate-400 flex items-center justify-center shrink-0">
+                        <Icon className="h-4 w-4" strokeWidth={1.5} />
                       </div>
                     </div>
                   </Card>
@@ -435,21 +424,22 @@ export default function LiveMailPage() {
               <div className="p-4 border-b border-soc-border">
                 <div className="flex items-center justify-between flex-wrap gap-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-100">Live Mail Email Stream</h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <h3 className="text-sm font-medium text-slate-100">Live Mail Email Stream</h3>
+                    <p className="text-xs text-slate-400 mt-1 tabular-nums">
                       Newest first · {emails.length} emails loaded · Click any email to view full forensic report
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-400">Limit:</span>
+                    <span className="text-xs text-slate-400 font-medium">Limit</span>
                     {FETCH_LIMITS.map((limit) => (
                       <button
+                        type="button"
                         key={limit}
                         onClick={() => setFetchLimit(limit)}
-                        className={`text-xs font-medium px-2.5 py-1 rounded-md border transition-colors ${
+                        className={`text-xs font-medium tabular-nums px-3 py-1 rounded-md border transition-colors duration-150 ${
                           fetchLimit === limit
                             ? "bg-accent/15 text-accent border-accent/40"
-                            : "bg-soc-surface-2 text-slate-400 border-soc-border-light hover:text-slate-200"
+                            : "bg-soc-surface-2 text-slate-400 border-soc-border-light hover:text-slate-100"
                         }`}
                       >
                         {limit}
@@ -459,19 +449,19 @@ export default function LiveMailPage() {
                 </div>
               </div>
 
-              <div className="max-h-[500px] overflow-y-auto scrollbar-thin">
+              <div className="max-h-[512px] overflow-y-auto scrollbar-thin">
                 {emails.length === 0 ? (
-                  <div className="py-12 text-center">
-                    <Mail className="h-8 w-8 text-slate-500 mx-auto mb-2" />
-                    <p className="text-sm font-medium text-slate-300">No emails ingested yet.</p>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Sentinel worker daemon is active and waiting for new emails in your Gmail INBOX.
+                  <div className="py-12 text-center px-4">
+                    <Mail className="h-8 w-8 text-slate-400 mx-auto mb-2" strokeWidth={1.5} />
+                    <p className="text-sm font-medium text-slate-300">No emails ingested yet</p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      Sentinel worker daemon is active and waiting for new emails in your Gmail INBOX
                     </p>
                   </div>
                 ) : (
                   <table className="w-full">
                     <thead className="sticky top-0 bg-soc-surface-2 z-10">
-                      <tr className="text-left text-xs text-slate-500 border-b border-soc-border">
+                      <tr className="text-left text-xs text-slate-400 border-b border-soc-border">
                         <th className="px-3 py-2 font-medium">Risk</th>
                         <th className="px-3 py-2 font-medium">Sender</th>
                         <th className="px-3 py-2 font-medium hidden md:table-cell">Subject</th>
@@ -496,7 +486,7 @@ export default function LiveMailPage() {
                                 inspectEmail(email.uid);
                               }
                             }}
-                            className={`transition-colors cursor-pointer text-sm ${
+                            className={`transition-colors duration-150 cursor-pointer text-sm ${
                               isSelected
                                 ? "bg-soc-surface-2 border-l-2 border-l-accent"
                                 : "hover:bg-soc-surface-2"
@@ -505,16 +495,16 @@ export default function LiveMailPage() {
                             <td className="px-3 py-2">
                               <SeverityBadge severity={email.risk_status} />
                             </td>
-                            <td className="px-3 py-2 text-slate-200 truncate max-w-[200px] font-mono text-xs">
+                            <td className="px-3 py-2 text-slate-100 truncate max-w-[200px] font-mono text-xs">
                               {email.sender}
                             </td>
                             <td className="px-3 py-2 text-slate-300 truncate max-w-[250px] hidden md:table-cell">
                               {email.subject}
                             </td>
-                            <td className="px-3 py-2 text-xs text-slate-500 hidden lg:table-cell whitespace-nowrap">
+                            <td className="px-3 py-2 text-xs text-slate-400 tabular-nums hidden lg:table-cell whitespace-nowrap">
                               {formatDate(email.date)}
                             </td>
-                            <td className="px-3 py-2 text-xs text-slate-500 font-mono hidden lg:table-cell">
+                            <td className="px-3 py-2 text-xs text-slate-400 font-mono tabular-nums hidden lg:table-cell">
                               {email.uid}
                             </td>
                             <td className="px-3 py-2">
@@ -534,28 +524,28 @@ export default function LiveMailPage() {
               <div ref={reportSectionRef} className="space-y-4">
                 <div className="flex items-center justify-between border-b border-soc-border pb-3 flex-wrap gap-2">
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-100">
+                    <h3 className="text-sm font-medium text-slate-100">
                       Analyzed Email Result
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-slate-400 mt-1 tabular-nums">
                       {selected
                         ? `Complete 11-layer forensic report · UID ${selected.uid}`
-                        : `Loading full forensic report for UID ${selectedUid || "..."}...`}
+                        : `Loading full forensic report for UID ${selectedUid ?? "selected"}`}
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => {
                       activeRequestUidRef.current = null;
                       setSelected(null);
                       setSelectedUid(null);
                       setDetailLoading(false);
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium text-slate-400 hover:text-white hover:bg-soc-surface-3 transition-colors border border-soc-border"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" strokeWidth={1.5} />
                     <span>Close Result</span>
-                  </button>
+                  </Button>
                 </div>
 
                 {detailLoading ? (

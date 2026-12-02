@@ -14,10 +14,8 @@ import { formatDate } from "@/lib/constants";
 import {
   FileText,
   Download,
-  Loader2,
   FileCheck,
   ShieldCheck,
-  AlertCircle,
   RefreshCw,
 } from "lucide-react";
 
@@ -62,9 +60,9 @@ export default function ReportsPage() {
           : `${investigationId}.${lower}`;
       a.click();
       URL.revokeObjectURL(url);
-      show("success", `${type} forensic report exported successfully.`);
+      show("success", `${type} forensic report exported`);
     } catch (err: any) {
-      show("error", err?.message || `Failed to export ${type} report.`);
+      show("error", err?.message || `Failed to export ${type} report`);
     } finally {
       setGenerating(null);
     }
@@ -83,27 +81,24 @@ export default function ReportsPage() {
         title="Evidence & Reports"
         description="Evidence-preserving exports and Section 65B certified reports"
         actions={
-          <button
-            onClick={load}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-soc-surface-2 text-slate-300 hover:text-white hover:bg-soc-surface-3 transition-colors border border-soc-border"
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
+          <Button variant="secondary" size="sm" onClick={load} disabled={loading}>
+            <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
             <span>Refresh</span>
-          </button>
+          </Button>
         }
       />
 
-      <div className="p-4 lg:p-6 space-y-6 flex-1 animate-fade-in">
+      <div className="p-6 lg:p-8 max-w-[1440px] mx-auto w-full space-y-6 flex-1 animate-fade-in">
         {/* Certification Notice */}
         <Card surface={2}>
           <div className="flex items-center gap-3">
-            <ShieldCheck className="h-5 w-5 text-status-connected shrink-0" />
+            <ShieldCheck className="h-4 w-4 text-status-connected shrink-0" strokeWidth={1.5} />
             <div>
               <p className="text-sm font-semibold text-slate-100">
                 Section 65B Indian Evidence Act (BSA Section 63) Certified Exports
               </p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                All generated reports preserve RFC822 forensic headers, cryptographic hash chains, and immutable SHA-256 digests.
+              <p className="text-xs text-slate-400 mt-1">
+                All generated reports preserve RFC822 forensic headers, cryptographic hash chains, and immutable SHA-256 digests
               </p>
             </div>
           </div>
@@ -115,9 +110,9 @@ export default function ReportsPage() {
           <ErrorState type="unavailable" onRetry={load} />
         ) : Object.keys(grouped).length === 0 ? (
           <EmptyState
-            icon={<FileText className="h-8 w-8" />}
-            title="No reports generated yet."
-            message="Forensic reports will appear here once incident investigations are conducted."
+            icon={<FileText className="h-8 w-8 text-slate-400" strokeWidth={1.5} />}
+            title="No reports generated yet"
+            message="Forensic reports appear here once incident investigations are conducted"
           />
         ) : (
           <div className="space-y-4">
@@ -125,41 +120,47 @@ export default function ReportsPage() {
               <Card key={invId} surface={2}>
                 <CardHeader
                   title={invId}
-                  subtitle={`${caseReports.length} report formats available`}
+                  subtitle={`${caseReports.length} ${caseReports.length === 1 ? "report format" : "report formats"} available`}
                 />
                 <div className="space-y-2">
-                  {caseReports.map((report) => (
-                    <div
-                      key={report.id}
-                      className="flex items-center justify-between p-3 bg-soc-surface border border-soc-border rounded-md hover:border-soc-border-light transition-colors"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <FileText className="h-4 w-4 text-accent shrink-0" />
-                        <div>
-                          <p className="text-sm font-medium text-slate-200">{report.type} Forensic Record</p>
-                          <p className="text-xs text-slate-500 font-mono">{formatDate(report.created)}</p>
+                  {caseReports.map((report) => {
+                    const isGenerating = generating === `${report.investigation_id}-${report.type}`;
+                    return (
+                      <div
+                        key={report.id}
+                        className="flex flex-wrap items-center justify-between gap-3 p-3 bg-soc-surface border border-soc-border rounded-lg hover:border-soc-border-light transition-colors"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <FileText className="h-4 w-4 text-slate-400 shrink-0" strokeWidth={1.5} />
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-slate-100">{report.type} Forensic Record</p>
+                            <p className="text-xs text-slate-400 font-mono tabular-nums mt-1">
+                              {formatDate(report.created)}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs text-status-connected flex items-center gap-1">
+                            <FileCheck className="h-4 w-4" strokeWidth={1.5} /> Available
+                          </span>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleGenerate(report.investigation_id, report.type)}
+                            loading={isGenerating}
+                          >
+                            {!isGenerating && <Download className="h-4 w-4" strokeWidth={1.5} />}
+                            <span>Export</span>
+                          </Button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <span className="text-xs text-status-connected flex items-center gap-1">
-                          <FileCheck className="h-3.5 w-3.5" /> Available
-                        </span>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => handleGenerate(report.investigation_id, report.type)}
-                          loading={generating === `${report.investigation_id}-${report.type}`}
-                        >
-                          <Download className="h-3.5 w-3.5" /> Export
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Generate New */}
-                <div className="flex items-center gap-2 mt-3 pt-3 border-t border-soc-border">
-                  <span className="text-xs text-slate-500">Export format:</span>
+                <div className="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-soc-border">
+                  <span className="text-xs text-slate-400">Export format:</span>
                   {REPORT_TYPES.map((type) => (
                     <Button
                       key={type}

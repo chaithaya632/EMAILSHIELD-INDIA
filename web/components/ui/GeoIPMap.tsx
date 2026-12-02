@@ -138,7 +138,7 @@ export const GeoIPMap: React.FC<GeoIPMapProps> = ({
             </Tooltip>
             <Popup>
               <div className="text-slate-800 font-sans p-1">
-                <div className="font-bold text-sm mb-1">{marker.label}</div>
+                <div className="font-semibold text-sm mb-1">{marker.label}</div>
                 <div className="text-xs mb-1"><span className="font-semibold">Indicator:</span> {marker.ip}</div>
                 {marker.details && (
                   <div className="text-xs text-slate-600">{marker.details}</div>

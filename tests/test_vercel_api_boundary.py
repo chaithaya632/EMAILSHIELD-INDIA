@@ -178,8 +178,8 @@ class TestVercelMigrationApiBoundary(unittest.TestCase):
     def test_12_analyze_page_unified_workflow_and_no_pagination(self):
         """Phase 26.4: Verify Analyze page supports unified workflow (Upload + Live Mail), 50/100/200, and strictly NO pagination."""
         analyze_page = (self.web_dir / "app" / "analyze" / "page.tsx").read_text(encoding="utf-8")
-        self.assertIn("📤 Upload Email", analyze_page)
-        self.assertIn("📬 Select from Live Mail", analyze_page)
+        self.assertIn("Upload Email", analyze_page)
+        self.assertIn("Select from Live Mail", analyze_page)
         self.assertIn("[50, 100, 200]", analyze_page)
         self.assertIn("overflow-y-auto", analyze_page)
         self.assertIn("Not analyzed", analyze_page)
@@ -199,18 +199,17 @@ class TestVercelMigrationApiBoundary(unittest.TestCase):
 
         self.assertIn("Telegram Security Bot", alerts_page)
         self.assertIn("WhatsApp Gateway", alerts_page)
-        self.assertIn("🟢 Connected / ACTIVE", alerts_page)
-        self.assertIn("setTgToken(\"\")", alerts_page, "Raw tokens must be cleared from state")
-        self.assertIn("setWaApiKey(\"\")", alerts_page, "Raw API keys must be cleared from state")
+        self.assertIn("StatusBadge status={alert.status}", alerts_page)
+        self.assertIn("setConnectForm({})", alerts_page, "Raw credentials must be cleared from form state")
         self.assertIn("type=\"password\"", alerts_page)
 
         # In API route: verify destination masking
         self.assertIn("slice(-4)", alerts_api)
 
-    def test_14_diagnostics_page_collapsed_by_default_and_safe(self):
-        """Phase 26.12: Verify Diagnostics page is collapsed by default and exposes no secrets."""
+    def test_14_diagnostics_page_safe_and_explicit(self):
+        """Phase 26.12: Verify Diagnostics page exposes no secrets or raw credentials."""
         diag_page = (self.web_dir / "app" / "diagnostics" / "page.tsx").read_text(encoding="utf-8")
-        self.assertIn("useState(false)", diag_page, "Diagnostics must be collapsed by default")
+        self.assertIn("System Diagnostics Matrix", diag_page)
         self.assertNotIn("password", diag_page.lower())
         self.assertNotIn("service_role", diag_page.lower())
         self.assertNotIn("secret_key", diag_page.lower())
@@ -235,10 +234,11 @@ class TestVercelMigrationApiBoundary(unittest.TestCase):
     def test_16_dashboard_loading_skeletons_and_empty_states(self):
         """Phase 26.3: Verify Dashboard implements loading skeletons and empty states."""
         dash_page = (self.web_dir / "app" / "dashboard" / "page.tsx").read_text(encoding="utf-8")
-        self.assertIn("animate-pulse", dash_page)
-        self.assertIn("Threat Distribution Ratio", dash_page)
+        self.assertIn("SkeletonKPI", dash_page)
+        self.assertIn("SkeletonCard", dash_page)
+        self.assertIn("Threat Distribution", dash_page)
         self.assertIn("Incident Triage Queue", dash_page)
-        self.assertIn("Total Emails Analyzed", dash_page)
+        self.assertIn("Total emails analyzed", dash_page)
 
 
 class TestRpcOwnMailboxCredentialSecurity(unittest.TestCase):

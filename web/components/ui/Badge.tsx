@@ -16,14 +16,14 @@ interface SeverityBadgeProps {
 }
 
 export function SeverityBadge({ severity, size = 'sm' }: SeverityBadgeProps) {
-  const sizeCls = size === 'sm' ? 'text-[0.6875rem] px-2 py-0.5' : 'text-xs px-2.5 py-1';
+  const sizeCls = size === 'sm' ? 'text-xs px-2 py-1' : 'text-xs px-3 py-1';
   return (
     <span
       data-testid={`badge-severity-${severity}`}
-      className={`inline-flex items-center gap-1.5 rounded border font-semibold uppercase tracking-[0.08em] ${SEVERITY_STYLES[severity]} ${sizeCls}`}
+      className={`inline-flex items-center gap-2 rounded-md border font-medium capitalize ${SEVERITY_STYLES[severity]} ${sizeCls}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${SEVERITY_DOT[severity]}`} />
-      {SEVERITY_LABELS[severity]}
+      {SEVERITY_LABELS[severity].toLowerCase()}
     </span>
   );
 }
@@ -34,12 +34,12 @@ interface StatusBadgeProps {
 }
 
 export function StatusBadge({ status, size = 'sm' }: StatusBadgeProps) {
-  const sizeCls = size === 'sm' ? 'text-[0.6875rem] px-2 py-0.5' : 'text-xs px-2.5 py-1';
+  const sizeCls = size === 'sm' ? 'text-xs px-2 py-1' : 'text-xs px-3 py-1';
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded border border-soc-border-light bg-soc-surface-2 font-medium ${WORKER_STATUS_STYLES[status]} ${sizeCls}`}
+      className={`inline-flex items-center gap-2 rounded-md border border-soc-border-light bg-soc-surface-2 font-medium ${WORKER_STATUS_STYLES[status]} ${sizeCls}`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${WORKER_STATUS_DOT[status]} ${status === 'processing' ? 'animate-pulse-soft' : ''}`} />
+      <span className={`h-1.5 w-1.5 rounded-full ${WORKER_STATUS_DOT[status]} ${status === 'monitoring' || status === 'processing' ? 'animate-pulse-soft' : ''}`} />
       {WORKER_STATUS_LABELS[status]}
     </span>
   );
@@ -55,7 +55,7 @@ export function AnalysisStateBadge({ state }: AnalysisStateBadgeProps) {
     analyzing: 'text-status-processing',
     completed: 'text-status-connected',
     failed: 'text-status-error',
-    not_analyzed: 'text-slate-500',
+    not_analyzed: 'text-slate-400',
   };
   return (
     <span className={`inline-flex items-center gap-1 text-xs font-medium ${styles[state]}`}>

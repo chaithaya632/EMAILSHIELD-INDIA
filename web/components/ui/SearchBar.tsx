@@ -9,24 +9,25 @@ interface SearchBarProps {
   onClear?: () => void;
 }
 
-export function SearchBar({ value, onChange, placeholder = 'Search...', onClear }: SearchBarProps) {
+export function SearchBar({ value, onChange, placeholder = 'Search', onClear }: SearchBarProps) {
   return (
     <div className="relative flex-1 min-w-0">
-      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 pointer-events-none" />
+      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" strokeWidth={1.5} />
       <input
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-full bg-soc-surface-2 border border-soc-border-light rounded-md pl-9 pr-9 py-2 text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-accent transition-colors"
+        className="w-full h-9 bg-soc-surface-2 border border-soc-border-light rounded-lg pl-9 pr-9 py-2 text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-accent transition-colors duration-150"
       />
       {value && onClear && (
         <button
+          type="button"
           onClick={onClear}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-100 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 rounded"
           aria-label="Clear search"
         >
-          <X className="h-4 w-4" />
+          <X className="h-4 w-4" strokeWidth={1.5} />
         </button>
       )}
     </div>
@@ -54,11 +55,12 @@ interface FilterChipProps {
 export function FilterChip({ label, active, onClick }: FilterChipProps) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={`text-xs font-medium px-3 py-1.5 rounded-md border transition-colors ${
+      className={`text-xs font-medium px-3 py-2 h-8 rounded-lg border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
         active
-          ? 'bg-accent/15 text-accent border-accent/40'
-          : 'bg-soc-surface-2 text-slate-400 border-soc-border-light hover:text-slate-200 hover:border-soc-border-hover'
+          ? 'bg-accent/15 text-accent border-accent/30'
+          : 'bg-soc-surface-2 text-slate-300 border-soc-border-light hover:text-slate-100 hover:border-soc-border-hover'
       }`}
     >
       {label}

@@ -10,7 +10,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(
   ({ surface = 1, noPadding, className, children, ...props }, ref) => (
     <div
       ref={ref}
-      className={`rounded-[10px] border border-soc-border ${surface === 1 ? 'bg-soc-surface' : 'bg-soc-surface-2'} ${noPadding ? '' : 'p-4'} transition-colors duration-150 ${className ?? ''}`}
+      className={`rounded-xl border border-soc-border ${surface === 1 ? 'bg-soc-surface' : 'bg-soc-surface-2'} ${noPadding ? '' : 'p-5'} ${className ?? ''}`}
       {...props}
     >
       {children}
@@ -26,12 +26,12 @@ interface CardHeaderProps extends HTMLAttributes<HTMLDivElement> {
   action?: React.ReactNode;
 }
 
-export function CardHeader({ title, subtitle, action, className }: CardHeaderProps) {
+export function CardHeader({ title, subtitle, action, className, ...props }: CardHeaderProps) {
   return (
-    <div className={`flex items-start justify-between mb-4 ${className ?? ''}`}>
+    <div className={`flex items-start justify-between gap-4 mb-4 ${className ?? ''}`} {...props}>
       <div>
-        <h3 className="text-sm font-semibold text-slate-100">{title}</h3>
-        {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
+        <h3 className="text-sm font-medium text-slate-100">{title}</h3>
+        {subtitle && <p className="text-xs text-slate-400 mt-1">{subtitle}</p>}
       </div>
       {action}
     </div>

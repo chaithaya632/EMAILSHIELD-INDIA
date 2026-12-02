@@ -33,16 +33,18 @@ export function Accordion({ items }: { items: AccordionItem[] }) {
         return (
           <div key={item.id}>
             <button
+              type="button"
               onClick={() => toggle(item.id)}
-              className="flex items-center justify-between w-full py-3 text-left hover:bg-soc-surface-2/50 px-3 -mx-3 rounded transition-colors"
+              className="flex items-center justify-between w-full py-3 text-left hover:bg-soc-surface-2/50 px-3 -mx-3 rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
               aria-expanded={isOpen}
             >
               <span className="flex items-center gap-3">
-                <span className="text-sm font-medium text-slate-200">{item.title}</span>
+                <span className="text-sm font-medium text-slate-100">{item.title}</span>
                 {item.badge}
               </span>
               <ChevronDown
-                className={`h-4 w-4 text-slate-500 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                strokeWidth={1.5}
+                className={`h-4 w-4 text-slate-400 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${isOpen ? 'rotate-180' : ''}`}
               />
             </button>
             {isOpen && (
@@ -67,16 +69,17 @@ export function Tabs({ tabs, activeId, onChange }: TabsProps) {
       {tabs.map((tab) => (
         <button
           key={tab.id}
+          type="button"
           onClick={() => onChange(tab.id)}
-          className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors duration-150 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
             activeId === tab.id
               ? 'border-accent text-accent'
-              : 'border-transparent text-slate-400 hover:text-slate-200 hover:border-soc-border-light'
+              : 'border-transparent text-slate-400 hover:text-slate-100 hover:border-soc-border-light'
           }`}
         >
           {tab.label}
           {tab.count !== undefined && (
-            <span className="ml-2 text-xs text-slate-500">{tab.count}</span>
+            <span className="ml-2 text-xs text-slate-400 tabular-nums">{tab.count}</span>
           )}
         </button>
       ))}
